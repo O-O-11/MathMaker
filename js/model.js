@@ -3,11 +3,12 @@
   'use strict';
 
   // 단계별 기본값. perCol = 한 단에 넣을 문제 수 (문제 간격은 여기서 자동 계산)
+  // A, B, C는 저장 파일에 쓰는 이름이라 그대로 두고, 화면에는 1, 2, 3단계로 보인다
   const STAGES = {
     concept: { badge: '개념', name: '개념 정리', desc: '개념 설명 상자', perCol: 4 },
-    A: { badge: 'A', name: 'A단계 · 기본', desc: '짧은 연산 문제, 단당 8문제', perCol: 8 },
-    B: { badge: 'B', name: 'B단계 · 유형', desc: '유형별 문제, 단당 4문제', perCol: 4 },
-    C: { badge: 'C', name: 'C단계 · 심화', desc: '풀이 공간이 넓음, 단당 3문제', perCol: 3 },
+    A: { badge: '1', name: '1단계 · 기본', desc: '짧은 연산 문제, 단당 8문제', perCol: 8 },
+    B: { badge: '2', name: '2단계 · 유형', desc: '유형별 문제, 단당 4문제', perCol: 4 },
+    C: { badge: '3', name: '3단계 · 심화', desc: '풀이 공간이 넓음, 단당 3문제', perCol: 3 },
     blank: { badge: '', name: '빈 페이지', desc: '블록을 직접 추가', perCol: 4 },
   };
 
@@ -87,13 +88,14 @@
         newProblem({ level: '상', showBox: true, text: '두 실수 $a$, $b$에 대하여 옳은 것만을 보기에서 있는 대로 고른 것은?', box: 'ㄱ. $(a+b)^2-(a-b)^2=4ab$\nㄴ. $a^2+b^2\\ge 2ab$\nㄷ. $(a+b)^3=a^3+b^3$', choices: ['ㄱ', 'ㄷ', 'ㄱ, ㄴ', 'ㄴ, ㄷ', 'ㄱ, ㄴ, ㄷ'] }),
       ],
     });
-    return book;
+    return normalize(book);
   }
 
   /* 불러온 파일을 안전한 형태로 정리. 문제집 파일이 아니면 예외 */
   function normalize(raw) {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.pages)) throw new Error('문제집 파일 형식이 아닙니다.');
     const str = (v) => (typeof v === 'string' ? v : '');
+    const rich = (v) => window.Rich.modernize(str(v)); // 예전 LaTeX 수식을 한글 수식으로
     const num = (v, d, lo, hi) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : d);
     const spec = {};
     for (const k of Object.keys(SPEC_LIMITS)) spec[k] = num(raw.spec && raw.spec[k], DEFAULT_SPEC[k], ...SPEC_LIMITS[k]);
@@ -112,24 +114,24 @@
           const n = newObject(o.kind);
           n.x = num(o.x, n.x, -400, 600); n.y = num(o.y, n.y, -400, 800);
           n.w = num(o.w, n.w, 0, 600); n.h = num(o.h, n.h, 0, 800);
-          n.line = num(o.line, n.line, 0, 5); n.flip = o.flip === true; n.text = str(o.text);
+          n.line = num(o.line, n.line, 0, 5); n.flip = o.flip === true; n.text = rich(o.text);
           for (const k of ['stroke', 'fill']) if (o[k] === '' || /^#[0-9a-f]{6}$/i.test(o[k])) n[k] = o[k];
           if (o.kind === 'image') n.img = Object.hasOwn(images, o.img) ? o.img : '';
           if (o.kind === 'table' && Array.isArray(o.cells) && o.cells.length && Array.isArray(o.cells[0])) {
             const cols = Math.min(20, Math.max(1, o.cells[0].length));
-            n.cells = o.cells.slice(0, 50).map((r) => Array.from({ length: cols }, (_, c) => str(r && r[c])));
+            n.cells = o.cells.slice(0, 50).map((r) => Array.from({ length: cols }, (_, c) => rich(r && r[c])));
           }
           return n;
         }).filter((o) => o.kind !== 'image' || o.img),
         blocks: (Array.isArray(p.blocks) ? p.blocks : []).filter((b) => b && Object.hasOwn(MAKERS, b.type)).map((b) => {
           const base = MAKERS[b.type]();
-          for (const k of Object.keys(base)) if (typeof base[k] === 'string' && k !== 'id' && k !== 'type') base[k] = str(b[k]);
+          for (const k of Object.keys(base)) if (typeof base[k] === 'string' && k !== 'id' && k !== 'type') base[k] = /^(text|box|title|tip|label)$/.test(k) ? rich(b[k]) : str(b[k]);
           base.space = num(b.space, 0, -20, 280);
           base.brk = b.brk === true;
           if (b.type === 'heading') base.showTip = b.showTip === true || !!base.tip.trim();
           if (b.type === 'problem') {
             base.showBox = b.showBox === true || !!base.box.trim();
-            base.choices = Array.isArray(b.choices) ? Array.from({ length: 5 }, (_, i) => str(b.choices[i])) : null;
+            base.choices = Array.isArray(b.choices) ? Array.from({ length: 5 }, (_, i) => rich(b.choices[i])) : null;
             base.imgWidth = num(b.imgWidth, 60, 10, 100);
             if (!Object.hasOwn(images, base.img)) base.img = '';
           }

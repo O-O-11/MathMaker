@@ -21,15 +21,40 @@
   const plain = (s) => s.replace(/⟦[^⟦⟧]*⟧/g, '').replace(/[\uE000\uE001\u200B]/g, '');
   const isEmpty = (s) => !plain(s).trim();
 
-  function mathEl(src, display, hwp, slots) {
-    const tex = hwp ? window.HwpEq.convert(src, { slots }) : src;
+  const KOPT = { throwOnError: false, strict: false, errorColor: '#d32f2f', trust: (c) => c.command === '\\htmlData' };
+  // edit: 편집 창용. 빈 칸을 보이고 조각마다 원문 위치를 붙인다
+  function mathEl(src, display, hwp, edit) {
+    const tex = hwp ? window.HwpEq.convert(src, edit ? { slots: true, mark: true, ...edit } : null) : src;
     const s = document.createElement('span');
     s.className = display ? 'math math-display' : 'math';
     s.contentEditable = 'false';
     s.dataset[hwp ? 'hwp' : 'tex'] = src;
     s.title = '두 번 클릭해 수식 고치기';
-    window.katex.render(display ? tex : '\\displaystyle ' + tex, s, { displayMode: !!display, throwOnError: false, strict: false, errorColor: '#d32f2f' });
+    window.katex.render(display ? tex : '\\displaystyle ' + tex, s, { ...KOPT, displayMode: !!display });
     return s;
+  }
+
+  // 그려진 글자와 구조가 같은지 견주기 위한 요약
+  function look(tex) {
+    const html = window.katex.renderToString('\\displaystyle ' + tex, { strict: false, output: 'html' });
+    return html.replace(/<[^>]+>/g, '').replace(/[\s\u200b\u00a0]/g, '') + ['frac-line', 'hide-tail', 'accent-body'].map((c) => html.split(c).length).join();
+  }
+  // LaTeX를 한글 수식으로. 똑같이 그려지지 않으면 null
+  function texToHwp(tex) {
+    try {
+      const s = window.HwpEq.fromTex(tex);
+      return s != null && !/[⟦⟧⟪⟫]/.test(s) && look(tex) === look(window.HwpEq.convert(s)) ? s : null;
+    } catch (e) { return null; }
+  }
+  /* 글 속의 $…$ 를 한글 수식으로 바꾼다.
+     typed: 방금 친 글이면 \\ 가 없는 $…$ 는 처음부터 한글 수식으로 본다 */
+  function modernize(src, typed) {
+    return src.replace(TOKEN, (t, al, st, big, small) => {
+      const x = big ?? small;
+      if (x == null) return t;
+      const s = typed && !x.includes('\\') ? x.trim() : texToHwp(x);
+      return s == null ? t : `⟪${big != null ? 'd' : 'i'}:${s}⟫`;
+    });
   }
 
   function styled(attrs) {
@@ -232,5 +257,5 @@
     return n !== root.querySelectorAll('.math').length;
   }
 
-  window.Rich = { FONTS, firstFamily, fontKey, plain, isEmpty, mathEl, fill, read, outside, restore, needsFill };
+  window.Rich = { FONTS, firstFamily, fontKey, plain, isEmpty, mathEl, modernize, texToHwp, fill, read, outside, restore, needsFill };
 })();

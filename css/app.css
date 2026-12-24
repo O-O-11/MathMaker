@@ -119,6 +119,15 @@ dialog h2 { margin: 0 0 6px; font-size: 17px; }
 #eqdlg textarea { width: 100%; min-height: 84px; border: 1px solid #cdd3da; border-radius: 6px; padding: 8px 10px; font: 16px/1.55 Consolas, 'Malgun Gothic', monospace; }
 #eqview { min-height: 130px; max-height: 40vh; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 12px; overflow: auto; font-size: 20px; color: var(--muted); }
 #eqview .math { color: #111; }
+#eqview { position: relative; cursor: text; font-size: 24px; user-select: none; }
+#eqview .math { cursor: text; }
+.eqempty { font-size: 14px; }
+.eqcaret { position: absolute; background: var(--ui); opacity: .45; pointer-events: none; }
+.eqsel { position: absolute; background: #0f766e2e; border-radius: 2px; pointer-events: none; }
+#eqdlg .visual #eqview { border-color: var(--ui); box-shadow: 0 0 0 2px #0f766e55; }
+#eqdlg .visual textarea { outline: none; color: var(--muted); }
+#eqdlg .visual .eqcaret { opacity: 1; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
 #eqdlg .end { align-items: center; }
 #eqdlg .end .check { margin: 0 0 0 6px; }
 #eqdlg .end .gap { flex: 1; }
