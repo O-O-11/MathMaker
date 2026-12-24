@@ -1,0 +1,123 @@
+/* 문제집 데이터 구조와 기본값 */
+(function () {
+  'use strict';
+
+  // 단계별 기본값. perCol = 한 단에 넣을 문제 수 (문제 간격은 여기서 자동 계산)
+  const STAGES = {
+    concept: { badge: '개념', name: '개념 정리', desc: '개념 설명 상자', perCol: 4 },
+    A: { badge: 'A', name: 'A단계 · 기본', desc: '짧은 연산 문제, 단당 8문제', perCol: 8 },
+    B: { badge: 'B', name: 'B단계 · 유형', desc: '유형별 문제, 단당 4문제', perCol: 4 },
+    C: { badge: 'C', name: 'C단계 · 심화', desc: '풀이 공간이 넓음, 단당 3문제', perCol: 3 },
+    blank: { badge: '', name: '빈 페이지', desc: '블록을 직접 추가', perCol: 4 },
+  };
+
+  // 판형은 시판 도서 표기(220×297mm) 기준, 나머지는 조정 가능한 기본값
+  const DEFAULT_SPEC = {
+    width: 220, height: 297,
+    top: 26, bottom: 18, inner: 18, outer: 16,
+    colGap: 10, minGap: 6, fontSize: 9.5, lineHeight: 1.7,
+    accent: '#0f766e',
+  };
+  const SPEC_LIMITS = {
+    width: [100, 420], height: [100, 594], top: [15, 60], bottom: [12, 60],
+    inner: [5, 50], outer: [5, 50], colGap: [2, 30], minGap: [0, 60],
+    fontSize: [6, 16], lineHeight: [1.2, 2.5],
+  };
+
+  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const clone = (v) => {
+    if (Array.isArray(v)) return v.map(clone);
+    if (v && typeof v === 'object') {
+      const o = {};
+      for (const k of Object.keys(v)) o[k] = clone(v[k]);
+      return o;
+    }
+    return v;
+  };
+
+  const newProblem = (o) => Object.assign({
+    id: uid(), type: 'problem', text: '', box: '', choices: null,
+    tag: '', level: '', img: '', imgWidth: 60, space: 0,
+  }, o);
+  const newHeading = (o) => Object.assign({ id: uid(), type: 'heading', label: '유형 01', title: '', tip: '' }, o);
+  const newGroup = (o) => Object.assign({ id: uid(), type: 'group', text: '' }, o);
+  const newConcept = (o) => Object.assign({ id: uid(), type: 'concept', title: '', text: '' }, o);
+  const MAKERS = { problem: newProblem, heading: newHeading, group: newGroup, concept: newConcept };
+
+  function nextTypeLabel(book) {
+    let max = 0;
+    for (const p of book.pages) for (const b of p.blocks) {
+      const m = b.type === 'heading' && /^유형\s*(\d+)/.exec(b.label);
+      if (m) max = Math.max(max, +m[1]);
+    }
+    return '유형 ' + String(max + 1).padStart(2, '0');
+  }
+
+  function newPage(stage, chapter, book) {
+    const page = { id: uid(), stage, chapter: chapter || '', perCol: STAGES[stage].perCol, blocks: [] };
+    const problems = (n) => Array.from({ length: n }, () => newProblem());
+    if (stage === 'concept') page.blocks = [newConcept(), newConcept()];
+    if (stage === 'A') page.blocks = [newGroup(), ...problems(8), newGroup(), ...problems(8)];
+    if (stage === 'B') page.blocks = [newHeading({ label: book ? nextTypeLabel(book) : '유형 01' }), newProblem({ tag: '대표문제' }), ...problems(7)];
+    if (stage === 'C') page.blocks = problems(6);
+    return page;
+  }
+
+  function sampleBook() {
+    const ch = '01 다항식의 연산';
+    const book = { version: 1, title: '새 수학 문제집', startNo: 1, startPage: 2, spec: clone(DEFAULT_SPEC), images: {}, pages: [] };
+    book.pages.push({
+      id: uid(), stage: 'B', chapter: ch, perCol: 4, blocks: [
+        newHeading({ label: '유형 01', title: '다항식의 덧셈과 뺄셈', tip: '괄호를 먼저 풀고 동류항끼리 모아서 계산한다.' }),
+        newProblem({ tag: '대표문제', level: '하', text: '두 다항식 $A=2x^2-xy+3y^2$, $B=x^2+4xy-y^2$에 대하여 $A-2B$를 계산하시오.' }),
+        newProblem({ level: '중', text: '두 다항식 $A$, $B$에 대하여 $A+B=3x^2+x-2$, $A-B=x^2-5x+4$일 때, 다항식 $A$의 상수항은?', choices: ['$-2$', '$-1$', '$0$', '$1$', '$2$'] }),
+        newProblem({ level: '중', text: '세 다항식 $A=x^2+2x$, $B=x-3$, $C=2x^2-1$에 대하여 $A-(B-2C)$를 간단히 하시오.' }),
+        newProblem({ level: '중', tag: '서술형', text: '어떤 다항식에서 $x^2-3x+5$를 빼야 할 것을 잘못하여 더했더니 $4x^2+x+2$가 되었다. 바르게 계산한 결과를 구하시오.' }),
+        newHeading({ label: '유형 02', title: '곱셈 공식의 변형', tip: '$a^2+b^2=(a+b)^2-2ab$를 이용한다.' }),
+        newProblem({ tag: '대표문제', level: '중', text: '$a+b=5$, $ab=3$일 때, $\\frac{b}{a}+\\frac{a}{b}$의 값은?', choices: ['$\\frac{16}{3}$', '$\\frac{17}{3}$', '$6$', '$\\frac{19}{3}$', '$\\frac{20}{3}$'] }),
+        newProblem({ level: '중', text: '$x-\\frac{1}{x}=4$일 때, $x^2+\\frac{1}{x^2}$의 값을 구하시오.' }),
+        newProblem({ level: '상', text: '두 실수 $a$, $b$에 대하여 옳은 것만을 보기에서 있는 대로 고른 것은?', box: 'ㄱ. $(a+b)^2-(a-b)^2=4ab$\nㄴ. $a^2+b^2\\ge 2ab$\nㄷ. $(a+b)^3=a^3+b^3$', choices: ['ㄱ', 'ㄷ', 'ㄱ, ㄴ', 'ㄴ, ㄷ', 'ㄱ, ㄴ, ㄷ'] }),
+      ],
+    });
+    return book;
+  }
+
+  /* 불러온 파일을 안전한 형태로 정리. 문제집 파일이 아니면 예외 */
+  function normalize(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.pages)) throw new Error('문제집 파일 형식이 아닙니다.');
+    const str = (v) => (typeof v === 'string' ? v : '');
+    const num = (v, d, lo, hi) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : d);
+    const spec = {};
+    for (const k of Object.keys(SPEC_LIMITS)) spec[k] = num(raw.spec && raw.spec[k], DEFAULT_SPEC[k], ...SPEC_LIMITS[k]);
+    spec.accent = /^#[0-9a-f]{6}$/i.test(raw.spec && raw.spec.accent) ? raw.spec.accent : DEFAULT_SPEC.accent;
+    const images = {};
+    for (const [id, im] of Object.entries(raw.images || {})) {
+      if (im && /^data:image\//.test(im.src) && im.w > 0 && im.h > 0) images[id] = { src: im.src, w: +im.w, h: +im.h };
+    }
+    const pages = raw.pages.filter((p) => p && typeof p === 'object').map((p) => {
+      const stage = Object.hasOwn(STAGES, p.stage) ? p.stage : 'blank';
+      return {
+        id: uid(), stage, chapter: str(p.chapter),
+        perCol: Math.round(num(p.perCol, STAGES[stage].perCol, 1, 20)),
+        blocks: (Array.isArray(p.blocks) ? p.blocks : []).filter((b) => b && Object.hasOwn(MAKERS, b.type)).map((b) => {
+          const base = MAKERS[b.type]();
+          for (const k of Object.keys(base)) if (typeof base[k] === 'string' && k !== 'id' && k !== 'type') base[k] = str(b[k]);
+          if (b.type === 'problem') {
+            base.choices = Array.isArray(b.choices) ? Array.from({ length: 5 }, (_, i) => str(b.choices[i])) : null;
+            base.imgWidth = num(b.imgWidth, 60, 10, 100);
+            base.space = num(b.space, 0, 0, 200);
+            if (!Object.hasOwn(images, base.img)) base.img = '';
+          }
+          return base;
+        }),
+      };
+    });
+    return {
+      version: 1, title: str(raw.title) || '새 수학 문제집',
+      startNo: Math.round(num(raw.startNo, 1, 1, 9999)), startPage: Math.round(num(raw.startPage, 2, 1, 9999)),
+      spec, images, pages: pages.length ? pages : [newPage('B')],
+    };
+  }
+
+  window.Model = { STAGES, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, uid, clone, newPage, nextTypeLabel, sampleBook, normalize };
+})();

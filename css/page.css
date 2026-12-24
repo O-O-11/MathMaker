@@ -1,0 +1,76 @@
+/* 인쇄되는 지면. 단위는 mm / pt 기준 */
+.page {
+  position: relative; overflow: hidden; background: #fff; color: #1a1a1a;
+  font-family: 'Noto Serif KR Variable', 'Batang', 'AppleMyungjo', serif;
+  word-break: keep-all; overflow-wrap: anywhere; text-align: left;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.page *, .page *::before { box-sizing: border-box; }
+.page .katex { font-size: 1.08em; line-height: 1.2; }
+.page .math-display { display: block; margin: 1.5mm 0; }
+.page .katex-display { margin: 0; }
+.page .placeholder { color: #b6bcc4; }
+
+.pg-head, .pg-stage, .pg-foot, .hd-label, .hd-title, .pb-no, .pb-tag, .pb-level, .cc-title, .pb-box-title {
+  font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+}
+.pg-head {
+  position: absolute; left: var(--left); right: var(--right); top: 9mm; height: 10mm;
+  display: flex; align-items: center; justify-content: space-between; gap: 5mm;
+  border-bottom: .5mm solid var(--accent); line-height: 1.2;
+}
+.page.odd .pg-head { flex-direction: row-reverse; }
+.pg-stage { color: var(--accent); font-size: 10pt; font-weight: 700; white-space: nowrap; }
+.pg-stage b { font-size: 17pt; margin-right: .6mm; }
+.pg-chapter { font-size: 9pt; color: #555; }
+
+.pg-cols {
+  position: absolute; left: var(--left); right: var(--right); top: var(--top); bottom: var(--bottom);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--col-gap);
+}
+.pg-cols::before {
+  content: ''; position: absolute; left: 50%; top: 0; bottom: 0; border-left: .2mm solid #c9ced4;
+}
+.pg-col { min-width: 0; min-height: 0; height: 100%; }
+
+.pg-foot {
+  position: absolute; left: var(--left); right: var(--right); bottom: 7mm;
+  display: flex; align-items: baseline; gap: 3mm; font-size: 7.5pt; color: #777; line-height: 1.2;
+}
+.pg-foot b { font-size: 10pt; color: #222; }
+.page.odd .pg-foot { flex-direction: row-reverse; }
+
+.blk { display: flow-root; }
+.pb-text, .cc-text, .gr-text, .pb-box > div { white-space: pre-wrap; }
+
+.hd-row { display: flex; align-items: stretch; border: .3mm solid var(--accent); border-radius: 1mm; overflow: hidden; line-height: 1.35; }
+.hd-label { background: var(--accent); color: #fff; font-weight: 700; font-size: .95em; padding: 1mm 2.2mm; white-space: nowrap; display: flex; align-items: center; }
+.hd-title { font-weight: 700; font-size: 1.05em; padding: 1mm 2.5mm; flex: 1; min-width: 0; }
+.hd-tip { font-size: .88em; color: #444; padding: 1.2mm 1mm 0; line-height: 1.55; }
+
+.gr-text { font-weight: 600; }
+.gr-range { color: var(--accent); }
+
+.pb-head { display: flex; align-items: center; gap: 1.6mm; line-height: 1.3; margin-bottom: .8mm; }
+.pb-no { font-size: 1.2em; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+.pb-tag { font-size: .75em; font-weight: 700; color: #fff; background: var(--accent); border-radius: .7mm; padding: .2mm 1.4mm; }
+.pb-level { margin-left: auto; font-size: .75em; color: #666; border: .2mm solid #aaa; border-radius: 50%; width: 1.7em; height: 1.7em; display: grid; place-items: center; line-height: 1; }
+.pb-img { display: block; margin: 2mm auto 0; height: auto; }
+.pb-box { position: relative; border: .25mm solid #888; margin-top: 4mm; padding: 2.8mm 3mm 1.8mm; }
+.pb-box-title { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); background: #fff; padding: 0 2mm; font-size: .85em; line-height: 1.2; }
+.pb-choices { display: grid; gap: 1mm 0; margin-top: 2mm; }
+.pb-choice { display: flex; align-items: baseline; gap: 1.2mm; }
+.pb-mark { flex: none; }
+
+.blk-concept { border-left: 1mm solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, #fff); padding: 3mm 3.5mm; }
+.cc-title { font-weight: 700; font-size: 1.1em; margin-bottom: 1mm; }
+.cc-title:not(.placeholder) { color: var(--accent); }
+
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; margin: 0; }
+  body > *:not(#print) { display: none !important; }
+  #print { display: block !important; }
+  #print .page { break-after: page; break-inside: avoid; }
+  #print .page:last-child { break-after: auto; }
+  #print .placeholder { visibility: hidden; }
+}
