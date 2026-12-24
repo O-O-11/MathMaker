@@ -7,6 +7,8 @@
 }
 .page *, .page *::before { box-sizing: border-box; }
 .page .katex { font-size: 1.08em; line-height: 1.2; }
+.math.sans .katex, .math.sans .mathnormal { font-family: KaTeX_SansSerif, sans-serif; }
+.math.sans .mathnormal { font-style: italic; }
 .page .math-display { display: block; margin: 1.5mm 0; }
 .page .katex-display { margin: 0; }
 .ed { outline: none; min-width: 0; }

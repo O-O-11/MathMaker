@@ -1,6 +1,6 @@
 /* 서식 있는 글: 저장용 문자열 <-> 화면 DOM
    $수식$  $$별도 줄 수식$$  **굵게**(예전 파일)
-   ⟪i:한글 수식⟫  ⟪d:별도 줄 한글 수식⟫
+   ⟪i:한글 수식⟫  ⟪d:별도 줄 한글 수식⟫  ⟪i;z12;c#ff0000:크기와 색을 바꾼 수식⟫
    ⟦b1;c#ff0000⟧글자 모양⟦/⟧   줄 맨 앞의 ⟦=c⟧ 는 문단 정렬(l c r j) */
 (function () {
   'use strict';
@@ -15,7 +15,7 @@
   const fontKey = (css) => Object.keys(FONTS).find((k) => firstFamily(FONTS[k].css).toLowerCase() === firstFamily(css).toLowerCase());
   const ALIGN = { l: 'left', c: 'center', r: 'right', j: 'justify' };
   const A = '\uE000', Z = '\uE001', ZW = '\u200B'; // 커서 시작/끝 표시, 폭 없는 공백
-  const TOKEN = /⟦=([lcrj])⟧|⟦([^⟦⟧]*)⟧|\$\$([^$⟦⟧]+)\$\$|\$([^$\n⟦⟧]+)\$|\*\*([^*\n⟦⟧]+)\*\*|⟪([id]):([^⟪⟫]*)⟫|\n/g;
+  const TOKEN = /⟦=([lcrj])⟧|⟦([^⟦⟧]*)⟧|\$\$([^$⟦⟧]+)\$\$|\$([^$\n⟦⟧]+)\$|\*\*([^*\n⟦⟧]+)\*\*|⟪([id])(?:;([^:⟪⟫]*))?:([^⟪⟫]*)⟫|\n/g;
 
   // 서식 표시를 뺀 글자만
   const plain = (s) => s.replace(/⟦[^⟦⟧]*⟧/g, '').replace(/[\uE000\uE001\u200B]/g, '');
@@ -23,12 +23,19 @@
 
   const KOPT = { throwOnError: false, strict: false, errorColor: '#d32f2f', trust: (c) => c.command === '\\htmlData' };
   // edit: 편집 창용. 빈 칸을 보이고 조각마다 원문 위치를 붙인다
-  function mathEl(src, display, hwp, edit) {
+  function mathEl(src, display, hwp, edit, attrs) {
     const tex = hwp ? window.HwpEq.convert(src, edit ? { slots: true, mark: true, ...edit } : null) : src;
     const s = document.createElement('span');
     s.className = display ? 'math math-display' : 'math';
     s.contentEditable = 'false';
     s.dataset[hwp ? 'hwp' : 'tex'] = src;
+    for (const a of (attrs || '').split(';')) {
+      if (/^z\d+(\.\d+)?$/.test(a) && +a.slice(1) >= 4 && +a.slice(1) <= 100) s.style.fontSize = a.slice(1) + 'pt';
+      else if (/^c#[0-9a-f]{6}$/i.test(a)) s.style.color = a.slice(1);
+      else if (a === 'fg') s.classList.add('sans');
+      else continue;
+      s.dataset.a = (s.dataset.a ? s.dataset.a + ';' : '') + a;
+    }
     s.title = '두 번 클릭해 수식 고치기';
     window.katex.render(display ? tex : '\\displaystyle ' + tex, s, { ...KOPT, displayMode: !!display });
     return s;
@@ -99,7 +106,7 @@
         into = p;
         if (attrs) p.append(into = styled(attrs));
       } else if (m[5] != null) { const b = styled('b1'); b.append(m[5]); into.append(b); }
-      else if (m[6]) into.append(mathEl(m[7], m[6] === 'd', true));
+      else if (m[6]) into.append(mathEl(m[8], m[6] === 'd', true, null, m[7]));
       else into.append(mathEl(m[3] != null ? m[3].replace(/\n/g, ' ') : m[4], m[3] != null));
     }
     text(src.slice(last));
@@ -186,7 +193,7 @@
       if (node.nodeType !== 1) return;
       if (node.classList.contains('math')) {
         const big = node.classList.contains('math-display'), d = big ? '$$' : '$';
-        emit(node.dataset.hwp != null ? `⟪${big ? 'd' : 'i'}:${node.dataset.hwp}⟫` : d + node.dataset.tex + d, st);
+        emit(node.dataset.hwp != null ? `⟪${big ? 'd' : 'i'}${node.dataset.a ? ';' + node.dataset.a : ''}:${node.dataset.hwp}⟫` : d + node.dataset.tex + d, st);
         return;
       }
       if (node.tagName === 'BR') {

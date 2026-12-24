@@ -20,7 +20,8 @@
 | Ctrl+I | 적분 | Ctrl+M | 행렬 |
 | Ctrl+L | 극한 | Tab / Shift+Tab | 다음 / 이전 칸 |
 | Ctrl+D | 장식 | Shift+Esc | 넣기 |
-| Ctrl+E | 상호 관계 | Esc | 닫기 |
+| Ctrl+E | 상호 관계 | `\` | 명령어 입력 상자 |
+| Alt+M / Alt+S | MathML 불러오기 / 저장 | Esc | 닫기 |
 
 일반 브라우저 탭에서는 Ctrl+N이 새 창을 엽니다. `앱으로 설치`해서 앱 창으로 열거나 F11 전체 화면에서 쓰면 Ctrl+N,M이 작동합니다.
 
@@ -42,6 +43,7 @@
 | `js/hwpeq.js` | 한글 수식 스크립트 해석 |
 | `js/rich.js` | 글자 서식과 수식을 저장용 문자열로 바꾸고 되돌리기 |
 | `js/render.js` | 2단 조판과 문제 간격 계산 |
+| `js/eqedit.js` | 수식 편집기 창 |
 | `js/app.js` | 편집기 동작, 저장, 인쇄 |
 | `css/page.css` | 지면 디자인과 인쇄 스타일 |
 | `vendor/` | KaTeX (MIT), Noto Serif KR (OFL) |

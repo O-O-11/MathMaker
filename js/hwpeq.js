@@ -139,7 +139,7 @@
       fix.push([k.at, endPrev()]); // 중괄호 없이 쓴 인수
       return x;
     }
-    const slot = (at) => (slots ? tag(at, at, '{\\color{#0f766e}\\square}', ',slot=1') : '');
+    const slot = (at) => (slots ? tag(at, at, '\\phantom{0}', ',slot=1') : '');
     function group(font) {
       const at = T[i++].end; // {
       const r = rows(font);

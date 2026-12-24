@@ -391,31 +391,8 @@
     tellTimer = setTimeout(() => status(''), 3500);
   }
 
-  /* ---------- 수식 편집기 (한글과 같은 단축키) ----------
-     본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다. */
-  // 코드: [이름, 단축키 표시, 넣을 스크립트 또는 목록]. {} 는 채울 칸
-  const EQ_KEYS = {
-    KeyO: ['분수', 'Ctrl+O', '{} over {}'],
-    KeyR: ['근호', 'Ctrl+R', 'sqrt {}'],
-    KeyS: ['합', 'Ctrl+S', 'sum _{} ^{}'],
-    KeyI: ['적분', 'Ctrl+I', 'int _{} ^{}'],
-    KeyL: ['극한', 'Ctrl+L', 'lim _{}'],
-    KeyD: ['장식', 'Ctrl+D', [['bar {}', '선분, 켤레'], ['vec {}', '벡터'], ['hat {}', ''], ['arch {}', '호'], ['dot {}', ''], ['ddot {}', ''], ['tilde {}', ''], ['check {}', ''], ['acute {}', ''], ['grave {}', ''], ['dyad {}', '직선'], ['under {}', '밑줄']]],
-    KeyE: ['상호 관계', 'Ctrl+E', [['rel -> {} {}', ''], ['rel <-> {} {}', ''], ['rel larrow {} {}', ''], ['buildrel -> {}', ''], ['buildrel <-> {}', ''], ['rel = {} {}', '']]],
-    Digit9: ['괄호', 'Ctrl+9', [['left ( {} right )', ''], ['left { {} right }', ''], ['left [ {} right ]', ''], ['left | {} right |', ''], ['left < {} right >', ''], ['left lfloor {} right rfloor', '']]],
-    Digit0: ['경우', 'Ctrl+0', 'cases{{} # {}}'],
-    KeyP: ['세로 쌓기', 'Ctrl+P', 'pile{{} # {}}'],
-    KeyM: ['행렬', 'Ctrl+M', 'pmatrix{{} & {} # {} & {}}'],
-  };
-  const EQ_SYMS = {
-    '그리스 문자': [...window.HwpEq.GREEK, 'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Phi', 'Psi', 'Omega'],
-    '집합': ['in', 'notin', 'owns', 'subset', 'supset', 'subseteq', 'supseteq', 'smallunion', 'smallinter', 'emptyset', 'union', 'inter', 'prod', 'vee', 'wedge'],
-    '연산, 논리': ['times', 'div', '+-', '-+', 'cdot', 'circ', 'le', 'ge', '!=', '==', 'approx', 'image', 'sim', 'cong', 'propto', 'therefore', 'because', 'forall', 'exist', 'partial', 'inf', 'lnot'],
-    '화살표': ['->', 'larrow', '<->', 'RARROW', 'LARROW', 'LRARROW', 'uparrow', 'downarrow', 'nearrow', 'searrow', 'mapsto'],
-    '기타': ['cdots', 'ldots', 'vdots', 'ddots', 'triangle', 'angle', 'rtangle', 'bot', 'DEG', 'prime', 'ell', 'star', 'diamond', 'bullet'],
-  };
-  let eqOpenedAt = 0;
-  function editMath(old) {
+  /* ---------- 수식 넣기 (편집 창은 eqedit.js) ---------- */
+  function editMath(old, chord) {
     let ed, range = null;
     if (old) ed = old.closest('.ed');
     else {
@@ -424,405 +401,29 @@
       if (!ed) { tell('수식을 넣을 글을 먼저 클릭하세요.'); return; }
       range = Rich.outside(lastRange);
     }
-    const d = $('eqdlg');
-    const asHwp = old ? old.dataset.hwp ?? Rich.texToHwp(old.dataset.tex) : '';
-    const start = asHwp ?? old.dataset.tex;
-    const ta = h('textarea'); ta.value = start; ta.spellcheck = false;
-    ta.setAttribute('aria-label', '수식 스크립트 입력 창');
-    const mode = h('select'); mode.setAttribute('aria-label', '수식 문법');
-    mode.append(new Option('한글 수식', 'hwp'), new Option('LaTeX', 'tex'));
-    mode.value = asHwp == null ? 'tex' : 'hwp';
-    const isHwp = () => mode.value === 'hwp';
-    const view = h('div'); view.id = 'eqview';
-    const chk = h('input'); chk.type = 'checkbox'; chk.checked = !!old?.classList.contains('math-display');
-    const lab = h('label', 'check'); lab.append(chk, '가운데에 별도 줄로 넣기');
-    const src = () => {
-      const v = ta.value.replace(/[⟦⟧⟪⟫]/g, '').trim();
-      return isHwp() ? v : v.replace(/\$/g, '').replace(/\s*\n\s*/g, ' ');
-    };
-    const build = () => Rich.mathEl(src(), chk.checked, isHwp());
-    const show = () => {
-      spans = [];
-      // 위치가 어긋나지 않게 앞뒤 빈칸을 자르지 않은 원문으로 그린다
-      view.replaceChildren(src() ? (isHwp() ? Rich.mathEl(ta.value, chk.checked, true, { spans }) : build()) : h('span', 'eqempty', '여기를 클릭하거나 아래에 입력하세요'));
-      ta.placeholder = isHwp() ? '스크립트 입력 창   예) {-b +- sqrt {b^2 -4ac}} over {2a}' : '예) \\frac{1}{2}';
-      bar.hidden = syms.hidden = !isHwp();
-      drawCaret();
-    };
-
-    /* ----- 위쪽 수식 편집 창 -----
-       입력은 늘 스크립트 창이 받고, 그림에는 같은 위치의 커서를 그린다.
-       조각마다 원문 위치(data-s, data-e)가 있어 클릭한 곳을 스크립트 위치로 바꿀 수 있다 */
-    let visual = false, spans = [];
-    const setVisual = (v) => { visual = v; form.classList.toggle('visual', v); };
-    const pieces = () => [...view.querySelectorAll('[data-s]')].map((el) => ({ el, s: +el.dataset.s, e: +el.dataset.e, key: el.dataset.k === '1', slot: el.dataset.slot === '1' }));
-    const inner = (list) => list.sort((a, b) => (a.e - a.s) - (b.e - b.s))[0];
-    const outer = (list) => list.sort((a, b) => (b.e - b.s) - (a.e - a.s))[0];
-    // 분수처럼 위아래로 큰 조각은 안의 글자까지 합친 크기를 쓴다
-    function box(el) {
-      const r = document.createRange();
-      r.selectNodeContents(el);
-      const L = [...r.getClientRects()].filter((q) => q.width > 0.5 && q.height > 2 && q.height < 400);
-      if (!L.length) return el.getBoundingClientRect();
-      const left = Math.min(...L.map((q) => q.left)), right = Math.max(...L.map((q) => q.right));
-      const top = Math.min(...L.map((q) => q.top)), bottom = Math.max(...L.map((q) => q.bottom));
-      return { left, right, top, bottom, width: right - left, height: bottom - top };
-    }
-    // 스크립트 위치 p의 커서가 그림 어디에 놓이는가
-    function caretAt(p, ps) {
-      const v = ta.value, q = v.slice(0, p).replace(/\s+$/, '').length;
-      const nx = p + /^\s*/.exec(v.slice(p))[0].length;
-      const slot = ps.find((x) => x.slot && x.s === p);
-      const right = ps.filter((x) => !x.slot && x.e === q), left = ps.filter((x) => !x.slot && x.s === nx);
-      let hit, side;
-      if (slot) { hit = slot; side = 'in'; }
-      else if (right.length) { hit = q === p ? inner(right) : outer(right); side = 'r'; }
-      else if (left.length) { hit = inner(left); side = 'l'; }
-      else {
-        const before = ps.filter((x) => x.e <= p && !x.slot).sort((a, b) => b.e - a.e)[0];
-        const after = ps.filter((x) => x.s >= p).sort((a, b) => a.s - b.s)[0];
-        hit = before || after; side = before ? 'r' : 'l';
-      }
-      if (!hit) return null;
-      const b = box(hit.el);
-      return { x: side === 'l' ? b.left : side === 'r' ? b.right : (b.left + b.right) / 2, top: b.top, bottom: b.bottom, slot: side === 'in' ? b : null };
-    }
-    function drawCaret() {
-      view.querySelectorAll('.eqcaret, .eqsel').forEach((x) => x.remove());
-      if (!isHwp()) return;
-      const V = view.getBoundingClientRect(), ps = pieces();
-      const put = (cls, l, t, w, ht) => {
-        const e = h('div', cls);
-        e.style.cssText = `left:${l - V.left + view.scrollLeft - view.clientLeft}px;top:${t - V.top + view.scrollTop - view.clientTop}px;width:${w}px;height:${ht}px`;
-        view.append(e);
-      };
-      const a = ta.selectionStart, z = ta.selectionEnd;
-      if (a !== z) {
-        for (const p of ps) if (!p.slot && p.s >= a && p.e <= z) { const b = box(p.el); put('eqsel', b.left, b.top, b.width, b.height); }
-        return;
-      }
-      const c = caretAt(a, ps);
-      if (!c) { if (!src()) put('eqcaret', V.left + V.width / 2, V.top + V.height / 2 - 14, 2, 28); return; }
-      if (c.slot) put('eqsel', c.slot.left, c.slot.top, c.slot.width, c.slot.height);
-      put('eqcaret', c.x - 1, c.top - 1, 2, Math.max(12, c.bottom - c.top + 2));
-    }
-    const setCaret = (a, z) => { ta.setSelectionRange(a, z ?? a); drawCaret(); };
-    // 1 over 2 를 {1} over {2} 로. 이어 친 글자가 분자나 첨자 안에 머문다
-    function tidy() {
-      if (ta.selectionStart !== ta.selectionEnd) return;
-      const t = window.HwpEq.brace(ta.value, ta.selectionStart);
-      if (t.src === ta.value) return;
-      ta.select();
-      type(t.src);
-      ta.setSelectionRange(t.caret, t.caret);
-      show();
-    }
-    function hitTest(x, y) {
-      const ps = pieces();
-      if (!ps.length) return 0;
-      let best = Infinity, p = null;
-      for (const q of ps) {
-        if (q.el.querySelector('[data-s]')) continue;
-        const b = box(q.el);
-        const d = Math.hypot(Math.max(b.left - x, 0, x - b.right), 1.5 * Math.max(b.top - y, 0, y - b.bottom));
-        if (d < best) { best = d; p = q; }
-      }
-      if (best > 1) {
-        // 글자가 아닌 분수나 근호의 가장자리를 눌렀으면 그 구조의 앞뒤로
-        const el = document.elementFromPoint(x, y)?.closest?.('[data-s]');
-        const big = el && view.contains(el) && ps.find((q) => q.el === el);
-        const R = big && box(big.el);
-        if (R && (x < R.left + 3 || x > R.right - 3)) p = big;
-      }
-      if (p.slot) return p.s;
-      const b = box(p.el);
-      return x < (b.left + b.right) / 2 ? p.s : p.e;
-    }
-    // 선택 범위가 중괄호 짝을 깨지 않게 넓힌다
-    function balance(a, z) {
-      const v = ta.value;
-      for (let n = 0; n < 50; n++) {
-        const st = [];
-        let lone = false;
-        for (let i = a; i < z; i++) if (v[i] === '{') st.push(i); else if (v[i] === '}') { if (st.length) st.pop(); else lone = true; }
-        if (!st.length && !lone) break;
-        const s = spans.filter(([p, q]) => p <= a && q >= z && (p < a || q > z)).sort((p, q) => (p[1] - p[0]) - (q[1] - q[0]))[0];
-        if (!s) return [0, v.length];
-        [a, z] = s;
-      }
-      return [a, z];
-    }
-    view.addEventListener('pointerdown', (e) => {
-      if (!isHwp() || e.button) return;
-      e.preventDefault();
-      closePop();
-      ta.focus();
-      setVisual(true);
-      if (e.shiftKey) { const p = hitTest(e.clientX, e.clientY), a = ta.selectionStart; setCaret(...balance(Math.min(a, p), Math.max(a, p))); return; }
-      setCaret(hitTest(e.clientX, e.clientY));
-      tidy();
-      const from = ta.selectionStart;
-      const mv = (ev) => { const p = hitTest(ev.clientX, ev.clientY); if (p === from) setCaret(from); else setCaret(...balance(Math.min(from, p), Math.max(from, p))); };
-      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
-      addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
-    });
-    view.addEventListener('dblclick', (e) => {
-      if (!isHwp()) return;
-      const v = ta.value, p = ta.selectionStart;
-      let a = p, z = p;
-      while (/[\w가-힣]/.test(v[a - 1] || '')) a--;
-      while (/[\w가-힣]/.test(v[z] || '')) z++;
-      if (a < z) setCaret(a, z);
-      e.preventDefault();
-    });
-    ta.addEventListener('pointerdown', () => setVisual(false));
-    ta.addEventListener('select', drawCaret);
-    ta.addEventListener('keyup', drawCaret);
-    ta.addEventListener('pointerup', () => setTimeout(drawCaret));
-
-    // 커서가 설 수 있는 자리. 사이가 빈칸뿐이면 한 자리로 친다
-    function stops() {
-      const v = ta.value, all = new Set([0, v.length]);
-      for (const p of pieces()) { all.add(p.s); all.add(p.e); }
-      const L = [...all].sort((a, b) => a - b);
-      return L.filter((p, i) => !i || v.slice(L[i - 1], p).trim() || pieces().some((x) => x.slot && x.s === p));
-    }
-    function erase(a, z) {
-      ta.setSelectionRange(a, z);
-      document.execCommand('delete');
-    }
-    function visualKey(e) {
-      const v = ta.value, k = e.key;
-      let a = ta.selectionStart;
-      const z = ta.selectionEnd;
-      if (k === 'ArrowLeft' || k === 'ArrowRight') {
-        const right = k === 'ArrowRight', L = stops();
-        if (a !== z && !e.shiftKey) { setCaret(right ? z : a); return true; }
-        if (e.shiftKey) {
-          const back = ta.selectionDirection === 'backward', head = back ? a : z, tail = back ? z : a;
-          const p = right ? L.find((x) => x > head) : L.filter((x) => x < head).pop();
-          if (p == null) return true;
-          const [m, n] = balance(Math.min(tail, p), Math.max(tail, p));
-          ta.setSelectionRange(m, n, p < tail ? 'backward' : 'forward');
-          drawCaret();
-          return true;
-        }
-        const p = right ? L.find((x) => x > a && v.slice(a, x).trim()) ?? v.length : L.filter((x) => x < a && v.slice(x, a).trim()).pop() ?? 0;
-        setCaret(p);
-        return true;
-      }
-      if (k === 'ArrowUp' || k === 'ArrowDown') {
-        const ps = pieces(), c = caretAt(a, ps);
-        if (!c) return true;
-        const mid = (r) => (r.top + r.bottom) / 2, dir = k === 'ArrowUp' ? -1 : 1;
-        const L = stops().map((p) => [p, caretAt(p, ps)]).filter(([, q]) => q && (mid(q) - mid(c)) * dir >= 4
-          && !(q.top <= c.top + 1 && q.bottom >= c.bottom - 1)); // 지금 칸을 품은 구조의 앞뒤 자리는 뺀다
-        // 같은 분수나 첨자 안에서 먼저 찾고, 없으면 바깥으로 넓힌다
-        const around = spans.filter(([m, n]) => m < a && n > a).sort((m, n) => (m[1] - m[0]) - (n[1] - n[0]));
-        let to = a;
-        for (const [m, n] of [...around, [0, v.length]]) {
-          let best = Infinity;
-          for (const [p, q] of L) {
-            const d = Math.abs(q.x - c.x) + 2 * Math.abs(mid(q) - mid(c));
-            if (p >= m && p <= n && d < best) { best = d; to = p; }
-          }
-          if (best < Infinity) break;
-        }
-        setCaret(to);
-        return true;
-      }
-      if (k === 'Home' || k === 'End') { setCaret(k === 'Home' ? 0 : v.length); return true; }
-      if ((k === 'Backspace' || k === 'Delete') && a === z) {
-        const del = k === 'Delete';
-        const q = del ? a + /^\s*/.exec(v.slice(a))[0].length : v.slice(0, a).replace(/\s+$/, '').length;
-        const unit = spans.filter((s) => s[del ? 0 : 1] === q).concat(pieces().filter((p) => p.key && (del ? p.s : p.e) === q).map((p) => [p.s, p.e]));
-        const ch = del ? v[q] : v[q - 1];
-        if (unit.length) { const s = unit.sort((x, y) => (x[1] - x[0]) - (y[1] - y[0]))[0]; erase(...s); }
-        else if (ch === '{' || ch === '}' || !ch) {
-          // 칸의 끝. 빈 칸에서 지우면 그 틀을 통째로 없앤다
-          const empty = v[a - 1] === '{' && v[a] === '}';
-          const s = empty && spans.filter(([p, r]) => p < a && r > a).sort((x, y) => (x[1] - x[0]) - (y[1] - y[0]))[0];
-          if (s && !v.slice(...s).replace(/^\s*[a-z]+/i, '').replace(/\b(over|atop|choose|of|left|right)\b|[\s{}_^&#()[\]|]/gi, '')) erase(...s);
-          else visualKey({ key: del ? 'ArrowRight' : 'ArrowLeft' });
-        } else erase(del ? a : q - 1, del ? q + 1 : a);
-        return true;
-      }
-      if (k.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) {
-        if (k === 'Enter') { type(' # '); return true; }
-        return false;
-      }
-      if (k === '^' || k === '_') {
-        const pick = v.slice(a, z);
-        type(`${k}{${pick}}`);
-        a += 2;
-        setCaret(pick ? a + pick.length : a);
-        return true;
-      }
-      if (k === '{' || k === '}') { type(k === '{' ? ' lbrace ' : ' rbrace '); return true; }
-      if (/[A-Za-z0-9]/.test(k)) {
-        // 옆이 alpha 같은 명령어면 붙어서 다른 말이 되지 않게 띄운다
-        const ps = pieces().filter((p) => p.key);
-        const L = ps.some((p) => p.e === a && a > p.s) && /\w/.test(v[a - 1]), R = ps.some((p) => p.s === z) && /\w/.test(v[z] || '');
-        if (L || R) {
-          type((L ? ' ' : '') + k + (R ? ' ' : ''));
-          if (R) setCaret(ta.selectionStart - 1);
-          return true;
-        }
-      }
-      return false;
-    }
-
-    // 입력 창 자체의 실행 취소가 되도록 execCommand로 넣는다
-    const type = (t) => { ta.focus(); document.execCommand('insertText', false, t); };
-    function insert(t) {
-      const a = ta.selectionStart, z = ta.selectionEnd, picked = ta.value.slice(a, z);
-      if (picked) t = t.replace('{}', () => `{${picked}}`);
-      if (a && !/[\s{]$/.test(ta.value.slice(0, a))) t = ' ' + t;
-      if (!/^[\s}]/.test(ta.value.slice(z)) ) t += ' ';
-      type(t);
-      const s = t.indexOf('{}');
-      if (s >= 0) ta.setSelectionRange(a + s + 1, a + s + 1);
-      show();
-    }
-    // Tab: 다음 칸. 중괄호 구조를 따라간다
-    function nextSlot() {
-      const v = ta.value, p = ta.selectionEnd;
-      let depth = 0, out = -1;
-      for (let i = p; i < v.length; i++) {
-        if (v[i] === '{') { if (v[i + 1] === '}' ) return i + 1; depth++; }
-        else if (v[i] === '}' && depth-- === 0) { out = i + 1; break; }
-      }
-      if (out < 0) return v.length;
-      const m = /^\s*(?:(?:over|atop|choose|of)\b|[_^&#])?\s*\{/i.exec(v.slice(out));
-      if (m) return out + m[0].length;
-      const r = /^\s*right\s*(?:[a-z]+|\S)/i.exec(v.slice(out));
-      return out + (r ? r[0].length : 0);
-    }
-    function prevSlot() {
-      const v = ta.value;
-      let i = ta.selectionStart - 1, depth = 0;
-      for (; i >= 0; i--) { if (v[i] === '}') { if (!depth) return i; depth++; } else if (v[i] === '{') break; }
-      const e = v.lastIndexOf('}', i - 1);
-      return i < 0 || e < 0 ? Math.max(0, i) : e;
-    }
-
-    let pop = null;
-    const closePop = () => { pop?.remove(); pop = null; };
-    function openPop(anchor, list, grid) {
-      closePop();
-      pop = h('div', 'eqpop' + (grid ? ' grid' : ''));
-      for (const it of list) {
-        const [t, note] = Array.isArray(it) ? it : [it, ''];
-        const b = button('', () => { closePop(); insert(t); });
-        b.type = 'button'; b.title = t;
-        b.append(Rich.mathEl(t.replace(/\{\}/g, grid ? '{}' : '{a}'), false, true));
-        if (note) b.append(h('small', '', note));
-        pop.append(b);
-      }
-      form.append(pop);
-      pop.style.left = Math.min(anchor.offsetLeft, form.offsetWidth - pop.offsetWidth) + 'px';
-      pop.style.top = anchor.offsetTop + anchor.offsetHeight + 4 + 'px';
-      pop.firstElementChild.focus();
-      pop.addEventListener('keydown', (e) => {
-        const L = [...pop.children], i = L.indexOf(document.activeElement);
-        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-        if (step) { e.preventDefault(); L[(i + step + L.length) % L.length].focus(); }
-        else if (/^[1-9]$/.test(e.key) && L[e.key - 1]) { e.preventDefault(); L[e.key - 1].click(); }
-      });
-    }
-    function runKey(code) {
-      const [, , t] = EQ_KEYS[code];
-      if (Array.isArray(t)) openPop(bar.querySelector(`[data-k=${code}]`), t);
-      else insert(t);
-    }
-
-    const bar = h('div', 'keys');
-    for (const [code, [name, key]] of Object.entries(EQ_KEYS)) {
-      const b = button(name, () => runKey(code));
-      b.type = 'button'; b.dataset.k = code; b.title = `${name} (${key})`;
-      b.append(h('small', '', key));
-      bar.append(b);
-    }
-    const syms = h('div', 'keys');
-    for (const [name, list] of Object.entries(EQ_SYMS)) {
-      const b = button(name + ' ▾', () => openPop(b, list, true));
-      b.type = 'button';
-      syms.append(b);
-    }
-
-    const cancel = button('취소 (Esc)', () => leave()); cancel.type = 'button';
-    const foot = h('div', 'end'); foot.append(mode, lab, h('span', 'gap'), cancel, h('button', 'primary', '넣기 (Shift+Esc)'));
-    const form = h('form'); form.method = 'dialog';
-    form.append(h('h2', '', '수식 편집기'), bar, syms, view, ta, foot,
-      h('p', 'hint eqnote', 'Tab 다음 칸 · Shift+Tab 이전 칸 · # 줄 바꿈 · & 칸 맞춤 · ~ 빈칸 · 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.'));
-    form.addEventListener('click', (e) => { if (pop && !pop.contains(e.target) && !e.target.closest('.keys')) closePop(); });
-    for (const x of [ta, chk]) x.addEventListener('input', show);
-    mode.addEventListener('input', () => {
-      // 문법을 바꾸면 쓰던 수식도 옮겨 준다
-      const v = ta.value.trim(), t = v && (isHwp() ? Rich.texToHwp(v) : window.HwpEq.convert(v).trim());
-      if (t) ta.value = t;
-      setVisual(false);
-      show();
-    });
-
-    const back = () => { if (redrawLater) drawSheet(); };
-    function leave() {
-      if (ta.value.trim() !== start.trim() && !confirm('고친 수식을 넣지 않고 닫을까요?')) return;
-      d.close();
-      back();
-      if (ed.isConnected) {
+    const hwp = old ? old.dataset.hwp ?? Rich.texToHwp(old.dataset.tex) : '';
+    window.EqEditor.open({
+      src: hwp ?? old.dataset.tex, hwp: hwp != null, chord,
+      display: !!old?.classList.contains('math-display'), attrs: old?.dataset.a || '',
+      pt: Math.round(parseFloat(getComputedStyle(old ? old.parentElement : ed).fontSize) * 7.5) / 10,
+      done(v) {
+        const r = range || document.createRange();
+        if (v) {
+          if (old) { r.setStartBefore(old); r.setEndAfter(old); }
+          const holder = r.startContainer; // 빈 문단을 채우던 <br>은 수식이 들어가면 필요 없다
+          if (holder.nodeName === 'DIV' && holder.childNodes.length === 1 && holder.firstChild.nodeName === 'BR') holder.firstChild.remove();
+          r.deleteContents();
+          if (v.src) { r.insertNode(Rich.mathEl(v.src, v.display, v.hwp, null, v.attrs)); r.collapse(false); }
+        } else if (old) r.setStartAfter(old);
         ed.focus({ preventScroll: true });
-        if (range) { const s = getSelection(); s.removeAllRanges(); s.addRange(range); }
-      }
-    }
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      d.close();
-      const r = range || document.createRange();
-      if (old) { r.setStartBefore(old); r.setEndAfter(old); }
-      const holder = r.startContainer; // 빈 문단을 채우던 <br>은 수식이 들어가면 필요 없다
-      if (holder.nodeName === 'DIV' && holder.childNodes.length === 1 && holder.firstChild.nodeName === 'BR') holder.firstChild.remove();
-      r.deleteContents();
-      if (src()) { r.insertNode(build()); r.collapse(false); }
-      ed.focus({ preventScroll: true });
-      const s = getSelection();
-      s.removeAllRanges(); s.addRange(r);
-      lastKey = '';
-      commitEd(ed, true);
-      back();
+        const s = getSelection();
+        s.removeAllRanges(); s.addRange(r);
+        if (v) { lastKey = ''; commitEd(ed, true); }
+        if (redrawLater) drawSheet();
+      },
     });
-    d.oncancel = (e) => { e.preventDefault(); };
-    form.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (e.isComposing) return;
-        if (e.shiftKey) form.requestSubmit();
-        else if (pop) { closePop(); ta.focus(); }
-        else leave();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && isHwp() && EQ_KEYS[e.code]) {
-        e.preventDefault(); // 브라우저의 열기, 새로고침, 인쇄 대신 수식 기능
-        if (!e.repeat) runKey(e.code);
-        return;
-      }
-      if (e.target !== ta) return;
-      if (e.key === 'Tab' && isHwp()) {
-        e.preventDefault();
-        setCaret(e.shiftKey ? prevSlot() : nextSlot());
-      } else if (e.code === 'KeyN' && !e.ctrlKey && !ta.value && performance.now() - eqOpenedAt < 500) e.preventDefault(); // Ctrl+M,N 의 N
-      else if (visual && isHwp() && !e.isComposing && e.keyCode !== 229) {
-        if (/^(Arrow|Backspace|Delete)/.test(e.key) || /^[\^_]$/.test(e.key)) tidy();
-        if (visualKey(e)) { e.preventDefault(); drawCaret(); }
-      }
-    });
-    d.replaceChildren(form);
-    show();
-    d.showModal();
-    ta.focus();
-    setCaret(ta.value.length);
   }
-  $('eq').addEventListener('click', () => { eqOpenedAt = 0; editMath(); });
+  $('eq').addEventListener('click', () => editMath());
 
   // 수식 단축키: Ctrl+N,M (한글과 같음), Ctrl+M,N, Ctrl+M
   let chordAt = -1e9;
@@ -840,8 +441,7 @@
     e.preventDefault();
     e.stopPropagation();
     chordAt = -1e9;
-    eqOpenedAt = performance.now();
-    editMath();
+    editMath(null, true);
   }, true);
 
   /* ---------- 오른쪽 속성 패널 ---------- */
