@@ -1,5 +1,6 @@
 /* 서식 있는 글: 저장용 문자열 <-> 화면 DOM
    $수식$  $$별도 줄 수식$$  **굵게**(예전 파일)
+   ⟪i:한글 수식⟫  ⟪d:별도 줄 한글 수식⟫
    ⟦b1;c#ff0000⟧글자 모양⟦/⟧   줄 맨 앞의 ⟦=c⟧ 는 문단 정렬(l c r j) */
 (function () {
   'use strict';
@@ -14,19 +15,20 @@
   const fontKey = (css) => Object.keys(FONTS).find((k) => firstFamily(FONTS[k].css).toLowerCase() === firstFamily(css).toLowerCase());
   const ALIGN = { l: 'left', c: 'center', r: 'right', j: 'justify' };
   const A = '\uE000', Z = '\uE001', ZW = '\u200B'; // 커서 시작/끝 표시, 폭 없는 공백
-  const TOKEN = /⟦=([lcrj])⟧|⟦([^⟦⟧]*)⟧|\$\$([^$⟦⟧]+)\$\$|\$([^$\n⟦⟧]+)\$|\*\*([^*\n⟦⟧]+)\*\*|\n/g;
+  const TOKEN = /⟦=([lcrj])⟧|⟦([^⟦⟧]*)⟧|\$\$([^$⟦⟧]+)\$\$|\$([^$\n⟦⟧]+)\$|\*\*([^*\n⟦⟧]+)\*\*|⟪([id]):([^⟪⟫]*)⟫|\n/g;
 
   // 서식 표시를 뺀 글자만
   const plain = (s) => s.replace(/⟦[^⟦⟧]*⟧/g, '').replace(/[\uE000\uE001\u200B]/g, '');
   const isEmpty = (s) => !plain(s).trim();
 
-  function mathEl(tex, display) {
+  function mathEl(src, display, hwp, slots) {
+    const tex = hwp ? window.HwpEq.convert(src, { slots }) : src;
     const s = document.createElement('span');
     s.className = display ? 'math math-display' : 'math';
     s.contentEditable = 'false';
-    s.dataset.tex = tex;
+    s.dataset[hwp ? 'hwp' : 'tex'] = src;
     s.title = '두 번 클릭해 수식 고치기';
-    window.katex.render(display ? tex : '\\displaystyle ' + tex, s, { displayMode: !!display, throwOnError: false, errorColor: '#d32f2f' });
+    window.katex.render(display ? tex : '\\displaystyle ' + tex, s, { displayMode: !!display, throwOnError: false, strict: false, errorColor: '#d32f2f' });
     return s;
   }
 
@@ -72,6 +74,7 @@
         into = p;
         if (attrs) p.append(into = styled(attrs));
       } else if (m[5] != null) { const b = styled('b1'); b.append(m[5]); into.append(b); }
+      else if (m[6]) into.append(mathEl(m[7], m[6] === 'd', true));
       else into.append(mathEl(m[3] != null ? m[3].replace(/\n/g, ' ') : m[4], m[3] != null));
     }
     text(src.slice(last));
@@ -139,7 +142,7 @@
       if (range.startContainer === node && range.startOffset === off) emit(A, st, true);
       if (!range.collapsed && range.endContainer === node && range.endOffset === off) emit(Z, st, true);
     };
-    const clean = (t) => t.replace(/[⟦⟧\u200B\uE000\uE001]/g, '').replace(/\u00a0/g, ' ').replace(/\r?\n/g, ' ');
+    const clean = (t) => t.replace(/[⟦⟧⟪⟫\u200B\uE000\uE001]/g, '').replace(/\u00a0/g, ' ').replace(/\r?\n/g, ' ');
     const walk = (node, st) => {
       if (node.nodeType === 3) {
         const t = node.data;
@@ -157,8 +160,8 @@
       }
       if (node.nodeType !== 1) return;
       if (node.classList.contains('math')) {
-        const d = node.classList.contains('math-display') ? '$$' : '$';
-        emit(d + node.dataset.tex + d, st);
+        const big = node.classList.contains('math-display'), d = big ? '$$' : '$';
+        emit(node.dataset.hwp != null ? `⟪${big ? 'd' : 'i'}:${node.dataset.hwp}⟫` : d + node.dataset.tex + d, st);
         return;
       }
       if (node.tagName === 'BR') {
@@ -225,7 +228,7 @@
 
   // 직접 친 $…$ 처럼 아직 수식으로 바뀌지 않은 부분이 있는가
   function needsFill(root, src) {
-    const n = (src.match(TOKEN) || []).filter((t) => t[0] === '$' || t[0] === '*').length;
+    const n = (src.match(TOKEN) || []).filter((t) => '$*⟪'.includes(t[0])).length;
     return n !== root.querySelectorAll('.math').length;
   }
 

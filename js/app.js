@@ -113,7 +113,10 @@
     if (list.length !== box.children.length || list.some((e, i) => box.children[i] !== e)) box.replaceChildren(...list);
   }
 
+  // 한글 조합 중이거나 수식 창이 열려 있으면 커서 자리를 지키려고 다시 그리기를 미룬다
+  const holding = () => composing || $('eqdlg').open;
   function drawSheet() {
+    if (holding() && $('sheet').firstChild) { redrawLater = true; return; }
     const r = cache.get(cur);
     const caret = captureCaret();
     const w = book.spec.width * MM, ht = book.spec.height * MM;
@@ -150,6 +153,7 @@
   /* 입력 중에는 커서가 있는 블록을 그대로 두고 나머지만 새 조판에 맞춘다.
      한글 조합 중에 DOM을 갈아 끼우면 글자가 깨지기 때문이다 */
   function syncSheet() {
+    if ($('eqdlg').open) { redrawLater = true; return; }
     const live = $('sheet').firstChild, now = cache.get(cur).el;
     const act = activeEd()?.closest('.blk, .obj');
     const ids = (root, q) => [...root.querySelectorAll(q)].map((c) => [...c.children].map((e) => e.dataset.id).join()).join('|');
@@ -293,8 +297,9 @@
   function focusEnd(ed) {
     ed.focus({ preventScroll: true });
     const r = document.createRange();
-    r.selectNodeContents(ed.lastElementChild || ed);
-    r.collapse(false);
+    const last = ed.lastElementChild || ed;
+    r.selectNodeContents(last);
+    r.collapse(last.childNodes.length === 1 && last.firstChild.nodeName === 'BR'); // 빈 문단은 <br> 앞에
     const s = getSelection();
     s.removeAllRanges(); s.addRange(r);
     ed.scrollIntoView({ block: 'nearest' });
@@ -384,68 +389,222 @@
     tellTimer = setTimeout(() => status(''), 3500);
   }
 
-  /* ---------- 수식 편집기 ---------- */
-  const SNIPS = [
-    ['분수', '\\frac{', '}{}'], ['거듭제곱', '^{', '}'], ['아래첨자', '_{', '}'], ['루트', '\\sqrt{', '}'],
-    ['≤', '\\le ', ''], ['≥', '\\ge ', ''], ['≠', '\\ne ', ''], ['±', '\\pm ', ''], ['×', '\\times ', ''], ['÷', '\\div ', ''],
-    ['∑', '\\sum_{k=1}^{n} ', ''], ['∫', '\\int_{a}^{b} ', ''], ['lim', '\\lim_{x \\to 0} ', ''], ['벡터', '\\overrightarrow{', '}'],
-    ['∠', '\\angle ', ''], ['△', '\\triangle ', ''], ['π', '\\pi ', ''], ['∞', '\\infty ', ''],
-    ['괄호', '\\left(', '\\right)'], ['연립', '\\begin{cases} ', ' \\\\ \\end{cases}'], ['행렬', '\\begin{pmatrix} ', ' & \\\\ & \\end{pmatrix}'],
-  ];
+  /* ---------- 수식 편집기 (한글과 같은 단축키) ----------
+     본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다. */
+  // 코드: [이름, 단축키 표시, 넣을 스크립트 또는 목록]. {} 는 채울 칸
+  const EQ_KEYS = {
+    KeyO: ['분수', 'Ctrl+O', '{} over {}'],
+    KeyR: ['근호', 'Ctrl+R', 'sqrt {}'],
+    KeyS: ['합', 'Ctrl+S', 'sum _{} ^{}'],
+    KeyI: ['적분', 'Ctrl+I', 'int _{} ^{}'],
+    KeyL: ['극한', 'Ctrl+L', 'lim _{}'],
+    KeyD: ['장식', 'Ctrl+D', [['bar {}', '선분, 켤레'], ['vec {}', '벡터'], ['hat {}', ''], ['arch {}', '호'], ['dot {}', ''], ['ddot {}', ''], ['tilde {}', ''], ['check {}', ''], ['acute {}', ''], ['grave {}', ''], ['dyad {}', '직선'], ['under {}', '밑줄']]],
+    KeyE: ['상호 관계', 'Ctrl+E', [['rel -> {} {}', ''], ['rel <-> {} {}', ''], ['rel larrow {} {}', ''], ['buildrel -> {}', ''], ['buildrel <-> {}', ''], ['rel = {} {}', '']]],
+    Digit9: ['괄호', 'Ctrl+9', [['left ( {} right )', ''], ['left { {} right }', ''], ['left [ {} right ]', ''], ['left | {} right |', ''], ['left < {} right >', ''], ['left lfloor {} right rfloor', '']]],
+    Digit0: ['경우', 'Ctrl+0', 'cases{{} # {}}'],
+    KeyP: ['세로 쌓기', 'Ctrl+P', 'pile{{} # {}}'],
+    KeyM: ['행렬', 'Ctrl+M', 'pmatrix{{} & {} # {} & {}}'],
+  };
+  const EQ_SYMS = {
+    '그리스 문자': [...window.HwpEq.GREEK, 'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Phi', 'Psi', 'Omega'],
+    '집합': ['in', 'notin', 'owns', 'subset', 'supset', 'subseteq', 'supseteq', 'smallunion', 'smallinter', 'emptyset', 'union', 'inter', 'prod', 'vee', 'wedge'],
+    '연산, 논리': ['times', 'div', '+-', '-+', 'cdot', 'circ', 'le', 'ge', '!=', '==', 'approx', 'image', 'sim', 'cong', 'propto', 'therefore', 'because', 'forall', 'exist', 'partial', 'inf', 'lnot'],
+    '화살표': ['->', 'larrow', '<->', 'RARROW', 'LARROW', 'LRARROW', 'uparrow', 'downarrow', 'nearrow', 'searrow', 'mapsto'],
+    '기타': ['cdots', 'ldots', 'vdots', 'ddots', 'triangle', 'angle', 'rtangle', 'bot', 'DEG', 'prime', 'ell', 'star', 'diamond', 'bullet'],
+  };
+  let eqOpenedAt = 0;
   function editMath(old) {
-    let range = null, ed;
+    let ed, range = null;
     if (old) ed = old.closest('.ed');
     else {
+      if (composing) document.activeElement.blur(); // 조합 중이던 한글을 먼저 확정
       ed = edAtCaret();
       if (!ed) { tell('수식을 넣을 글을 먼저 클릭하세요.'); return; }
       range = Rich.outside(lastRange);
     }
     const d = $('eqdlg');
-    const form = h('form'); form.method = 'dialog';
-    const ta = h('textarea'); ta.value = old ? old.dataset.tex : ''; ta.setAttribute('aria-label', '수식 (LaTeX)');
-    ta.placeholder = '예) x^2-3x+2=0';
+    const start = old ? old.dataset.hwp ?? old.dataset.tex : '';
+    const ta = h('textarea'); ta.value = start; ta.spellcheck = false;
+    ta.setAttribute('aria-label', '수식 스크립트 입력 창');
+    const mode = h('select'); mode.setAttribute('aria-label', '수식 문법');
+    mode.append(new Option('한글 수식', 'hwp'), new Option('LaTeX', 'tex'));
+    mode.value = old && old.dataset.hwp == null ? 'tex' : 'hwp';
+    const isHwp = () => mode.value === 'hwp';
     const view = h('div'); view.id = 'eqview';
     const chk = h('input'); chk.type = 'checkbox'; chk.checked = !!old?.classList.contains('math-display');
     const lab = h('label', 'check'); lab.append(chk, '가운데에 별도 줄로 넣기');
-    const tex = () => ta.value.replace(/[$⟦⟧]/g, '').replace(/\s*\n\s*/g, ' ').trim();
-    const show = () => view.replaceChildren(tex() ? Rich.mathEl(tex(), chk.checked) : '미리보기');
-    ta.addEventListener('input', show); chk.addEventListener('input', show);
-    const keys = h('div', 'keys');
-    for (const [t, a, b] of SNIPS) {
-      const k = button(t, () => {
-        const s = ta.selectionStart, z = ta.selectionEnd;
-        ta.setRangeText(a + ta.value.slice(s, z) + b, s, z, 'end');
-        ta.selectionStart = ta.selectionEnd = z + a.length;
-        ta.focus(); show();
-      });
-      k.type = 'button';
-      keys.append(k);
+    const src = () => {
+      const v = ta.value.replace(/[⟦⟧⟪⟫]/g, '').trim();
+      return isHwp() ? v : v.replace(/\$/g, '').replace(/\s*\n\s*/g, ' ');
+    };
+    const build = (slots) => Rich.mathEl(src(), chk.checked, isHwp(), slots);
+    const show = () => {
+      view.replaceChildren(src() ? build(true) : '수식 편집 창');
+      ta.placeholder = isHwp() ? '스크립트 입력 창   예) {-b +- sqrt {b^2 -4ac}} over {2a}' : '예) \\frac{1}{2}';
+      bar.hidden = syms.hidden = !isHwp();
+    };
+
+    // 입력 창 자체의 실행 취소가 되도록 execCommand로 넣는다
+    const type = (t) => { ta.focus(); document.execCommand('insertText', false, t); };
+    function insert(t) {
+      const a = ta.selectionStart, z = ta.selectionEnd, picked = ta.value.slice(a, z);
+      if (picked) t = t.replace('{}', () => `{${picked}}`);
+      if (a && !/[\s{]$/.test(ta.value.slice(0, a))) t = ' ' + t;
+      if (!/^[\s}]/.test(ta.value.slice(z)) ) t += ' ';
+      type(t);
+      const s = t.indexOf('{}');
+      if (s >= 0) ta.setSelectionRange(a + s + 1, a + s + 1);
+      show();
     }
-    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-    const cancel = button('취소', () => d.close()); cancel.type = 'button';
-    const end = h('div', 'end'); end.append(cancel, h('button', 'primary', '넣기 (Enter)'));
-    form.append(h('h2', '', '수식 편집기'), keys, ta, view, lab, end);
+    // Tab: 다음 칸. 중괄호 구조를 따라간다
+    function nextSlot() {
+      const v = ta.value, p = ta.selectionEnd;
+      let depth = 0, out = -1;
+      for (let i = p; i < v.length; i++) {
+        if (v[i] === '{') { if (v[i + 1] === '}' ) return i + 1; depth++; }
+        else if (v[i] === '}' && depth-- === 0) { out = i + 1; break; }
+      }
+      if (out < 0) return v.length;
+      const m = /^\s*(?:(?:over|atop|choose|of)\b|[_^&#])?\s*\{/i.exec(v.slice(out));
+      if (m) return out + m[0].length;
+      const r = /^\s*right\s*(?:[a-z]+|\S)/i.exec(v.slice(out));
+      return out + (r ? r[0].length : 0);
+    }
+    function prevSlot() {
+      const v = ta.value;
+      let i = ta.selectionStart - 1, depth = 0;
+      for (; i >= 0; i--) { if (v[i] === '}') { if (!depth) return i; depth++; } else if (v[i] === '{') break; }
+      const e = v.lastIndexOf('}', i - 1);
+      return i < 0 || e < 0 ? Math.max(0, i) : e;
+    }
+
+    let pop = null;
+    const closePop = () => { pop?.remove(); pop = null; };
+    function openPop(anchor, list, grid) {
+      closePop();
+      pop = h('div', 'eqpop' + (grid ? ' grid' : ''));
+      for (const it of list) {
+        const [t, note] = Array.isArray(it) ? it : [it, ''];
+        const b = button('', () => { closePop(); insert(t); });
+        b.type = 'button'; b.title = t;
+        b.append(Rich.mathEl(t.replace(/\{\}/g, grid ? '{}' : '{a}'), false, true));
+        if (note) b.append(h('small', '', note));
+        pop.append(b);
+      }
+      form.append(pop);
+      pop.style.left = Math.min(anchor.offsetLeft, form.offsetWidth - pop.offsetWidth) + 'px';
+      pop.style.top = anchor.offsetTop + anchor.offsetHeight + 4 + 'px';
+      pop.firstElementChild.focus();
+      pop.addEventListener('keydown', (e) => {
+        const L = [...pop.children], i = L.indexOf(document.activeElement);
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (step) { e.preventDefault(); L[(i + step + L.length) % L.length].focus(); }
+        else if (/^[1-9]$/.test(e.key) && L[e.key - 1]) { e.preventDefault(); L[e.key - 1].click(); }
+      });
+    }
+    function runKey(code) {
+      const [, , t] = EQ_KEYS[code];
+      if (Array.isArray(t)) openPop(bar.querySelector(`[data-k=${code}]`), t);
+      else insert(t);
+    }
+
+    const bar = h('div', 'keys');
+    for (const [code, [name, key]] of Object.entries(EQ_KEYS)) {
+      const b = button(name, () => runKey(code));
+      b.type = 'button'; b.dataset.k = code; b.title = `${name} (${key})`;
+      b.append(h('small', '', key));
+      bar.append(b);
+    }
+    const syms = h('div', 'keys');
+    for (const [name, list] of Object.entries(EQ_SYMS)) {
+      const b = button(name + ' ▾', () => openPop(b, list, true));
+      b.type = 'button';
+      syms.append(b);
+    }
+
+    const cancel = button('취소 (Esc)', () => leave()); cancel.type = 'button';
+    const foot = h('div', 'end'); foot.append(mode, lab, h('span', 'gap'), cancel, h('button', 'primary', '넣기 (Shift+Esc)'));
+    const form = h('form'); form.method = 'dialog';
+    form.append(h('h2', '', '수식 편집기'), bar, syms, view, ta, foot,
+      h('p', 'hint eqnote', 'Tab 다음 칸 · Shift+Tab 이전 칸 · # 줄 바꿈 · & 칸 맞춤 · ~ 빈칸 · 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.'));
+    form.addEventListener('click', (e) => { if (pop && !pop.contains(e.target) && !e.target.closest('.keys')) closePop(); });
+    for (const x of [ta, chk, mode]) x.addEventListener('input', show);
+
+    const back = () => { if (redrawLater) drawSheet(); };
+    function leave() {
+      if (ta.value.trim() !== start.trim() && !confirm('고친 수식을 넣지 않고 닫을까요?')) return;
+      d.close();
+      back();
+      if (ed.isConnected) {
+        ed.focus({ preventScroll: true });
+        if (range) { const s = getSelection(); s.removeAllRanges(); s.addRange(range); }
+      }
+    }
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       d.close();
-      if (!ed.isConnected) return;
-      const t = tex();
-      const r = document.createRange();
-      if (old) { r.setStartBefore(old); r.setEndAfter(old); } else r.setStart(range.startContainer, range.startOffset), r.setEnd(range.endContainer, range.endOffset);
+      const r = range || document.createRange();
+      if (old) { r.setStartBefore(old); r.setEndAfter(old); }
+      const holder = r.startContainer; // 빈 문단을 채우던 <br>은 수식이 들어가면 필요 없다
+      if (holder.nodeName === 'DIV' && holder.childNodes.length === 1 && holder.firstChild.nodeName === 'BR') holder.firstChild.remove();
       r.deleteContents();
-      if (t) { r.insertNode(Rich.mathEl(t, chk.checked)); r.collapse(false); }
+      if (src()) { r.insertNode(build()); r.collapse(false); }
       ed.focus({ preventScroll: true });
       const s = getSelection();
       s.removeAllRanges(); s.addRange(r);
       lastKey = '';
       commitEd(ed, true);
+      back();
+    });
+    d.oncancel = (e) => { e.preventDefault(); };
+    form.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (e.isComposing) return;
+        if (e.shiftKey) form.requestSubmit();
+        else if (pop) { closePop(); ta.focus(); }
+        else leave();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && isHwp() && EQ_KEYS[e.code]) {
+        e.preventDefault(); // 브라우저의 열기, 새로고침, 인쇄 대신 수식 기능
+        if (!e.repeat) runKey(e.code);
+        return;
+      }
+      if (e.target !== ta) return;
+      if (e.key === 'Tab' && isHwp()) {
+        e.preventDefault();
+        const p = e.shiftKey ? prevSlot() : nextSlot();
+        ta.setSelectionRange(p, p);
+      } else if (e.code === 'KeyN' && !e.ctrlKey && !ta.value && performance.now() - eqOpenedAt < 500) e.preventDefault(); // Ctrl+M,N 의 N
     });
     d.replaceChildren(form);
     show();
     d.showModal();
     ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
   }
-  $('eq').addEventListener('click', () => editMath());
+  $('eq').addEventListener('click', () => { eqOpenedAt = 0; editMath(); });
+
+  // 수식 단축키: Ctrl+N,M (한글과 같음), Ctrl+M,N, Ctrl+M
+  let chordAt = -1e9;
+  document.addEventListener('keydown', (e) => {
+    const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+    if (ctrl && e.code === 'KeyN') {
+      // 일반 탭에서는 브라우저가 먼저 가져가고, 앱 창과 전체 화면에서만 여기까지 온다
+      e.preventDefault();
+      if (!$('eqdlg').open) chordAt = performance.now();
+      return;
+    }
+    if (e.code !== 'KeyM' || $('eqdlg').open || $('dlg').open || e.repeat) return;
+    const chord = performance.now() - chordAt < 1500;
+    if (!ctrl && !(chord && !e.shiftKey && !e.altKey)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    chordAt = -1e9;
+    eqOpenedAt = performance.now();
+    editMath();
+  }, true);
 
   /* ---------- 오른쪽 속성 패널 ---------- */
   function input(label, value, on, attrs) {
@@ -1027,7 +1186,6 @@
       if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
       else if (k === 'y') { e.preventDefault(); redo(); }
       else if (k === 's') { e.preventDefault(); saveFile(); }
-      else if (k === 'm') { e.preventDefault(); editMath(); }
       else if (f) { e.preventDefault(); format(f); }
       return;
     }
@@ -1158,6 +1316,17 @@
     preparePrint(); // @page 크기는 인쇄 창이 열리기 전에 정해져 있어야 한다
     window.print();
   });
+
+  /* ---------- 앱으로 설치 ---------- */
+  // 앱 창에서는 Ctrl+N을 브라우저가 가로채지 않아 한글과 같은 Ctrl+N,M을 쓸 수 있다
+  if (location.protocol === 'https:') {
+    const l = h('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest';
+    document.head.append(l);
+  }
+  let installer = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; $('install').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('install').hidden = true; });
+  $('install').addEventListener('click', () => { installer?.prompt(); installer = null; $('install').hidden = true; });
 
   /* ---------- 시작 ---------- */
   // 글꼴이 늦게 도착하면 글 높이가 달라지므로 다시 조판

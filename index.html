@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MathMaker</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="icon-192.png">
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <link rel="stylesheet" href="vendor/noto-serif-kr/index.css">
   <link rel="stylesheet" href="css/app.css">
@@ -18,6 +18,7 @@
       <span id="status" role="status"></span>
       <button id="undo" class="icon" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
       <button id="redo" class="icon" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+      <button id="install" title="앱 창에서는 Ctrl+N,M이 한글처럼 작동합니다" hidden>앱으로 설치</button>
       <button id="new">새로 만들기</button>
       <button id="open">열기</button>
       <button id="save" title="Ctrl+S">파일로 저장</button>
@@ -49,7 +50,7 @@
         <button data-add="concept">+ 개념 상자</button>
         <button data-add="text">+ 본문</button>
         <span class="sep"></span>
-        <button id="eq" title="Ctrl+M">수식</button>
+        <button id="eq" title="수식 (Ctrl+N,M 또는 Ctrl+M)">수식</button>
         <button id="pic">그림</button>
         <button data-obj="text">글상자</button>
         <button data-obj="table">표</button>
@@ -83,6 +84,7 @@
   <div id="measure" aria-hidden="true"></div>
   <div id="print"></div>
   <script src="vendor/katex/katex.min.js"></script>
+  <script src="js/hwpeq.js"></script>
   <script src="js/rich.js"></script>
   <script src="js/model.js"></script>
   <script src="js/render.js"></script>

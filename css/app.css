@@ -111,6 +111,20 @@ dialog h2 { margin: 0 0 6px; font-size: 17px; }
 
 @media (max-width: 1100px) { #app { grid-template-columns: 208px minmax(0, 1fr) 230px; } #status { display: none; } #title { margin-right: auto; } }
 
-#eqdlg { width: 560px; }
-#eqdlg textarea { width: 100%; min-height: 70px; border: 1px solid #cdd3da; border-radius: 6px; padding: 8px; font: 15px/1.5 Consolas, monospace; }
-#eqview { min-height: 84px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; margin: 10px 0; padding: 10px; overflow: auto; font-size: 18px; }
+#eqdlg { width: 760px; overflow: visible; }
+#eqdlg form { position: relative; }
+#eqdlg .keys { margin-bottom: 6px; }
+#eqdlg .keys[hidden] { display: none; }
+#eqdlg .keys small { color: var(--muted); margin-left: 5px; font-size: 10.5px; }
+#eqdlg textarea { width: 100%; min-height: 84px; border: 1px solid #cdd3da; border-radius: 6px; padding: 8px 10px; font: 16px/1.55 Consolas, 'Malgun Gothic', monospace; }
+#eqview { min-height: 130px; max-height: 40vh; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 12px; overflow: auto; font-size: 20px; color: var(--muted); }
+#eqview .math { color: #111; }
+#eqdlg .end { align-items: center; }
+#eqdlg .end .check { margin: 0 0 0 6px; }
+#eqdlg .end .gap { flex: 1; }
+#eqdlg select { border: 1px solid #cdd3da; border-radius: 6px; padding: 5px 8px; background: #fff; }
+.eqnote { margin: 12px 0 0; }
+.eqpop { position: absolute; z-index: 5; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px #10182838; padding: 6px; display: grid; grid-template-columns: repeat(3, auto); gap: 3px; }
+.eqpop.grid { grid-template-columns: repeat(8, 1fr); }
+.eqpop button { border-color: transparent; padding: 5px 9px; min-width: 38px; }
+.eqpop small { color: var(--muted); margin-left: 6px; }
