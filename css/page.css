@@ -46,7 +46,7 @@
 .hd-row { display: flex; align-items: stretch; border: .3mm solid var(--accent); border-radius: 1mm; overflow: hidden; line-height: 1.35; }
 .hd-label { background: var(--accent); color: #fff; font-weight: 700; font-size: .95em; padding: 1mm 2.2mm; white-space: nowrap; display: flex; align-items: center; }
 .hd-title { font-weight: 700; font-size: 1.05em; padding: 1mm 2.5mm; flex: 1; min-width: 0; }
-.hd-tip { font-size: .88em; color: #444; padding: 1.2mm 1mm 0; line-height: 1.55; }
+.hd-tip { font-size: .88em; color: #333; margin-top: 1.2mm; padding: 1.4mm 2.5mm; line-height: 1.55; white-space: pre-wrap; border-radius: 1mm; background: rgb(134 214 160 / 50%); }
 
 .gr-text { font-weight: 600; }
 .gr-range { color: var(--accent); }
