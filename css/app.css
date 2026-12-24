@@ -14,6 +14,7 @@ button:disabled { opacity: .4; cursor: default; }
 button.primary { background: var(--ui); border-color: var(--ui); color: #fff; }
 button.primary:hover { background: #0b5f59; }
 button.danger { color: #b42318; }
+button.icon { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; }
 :focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
 
 #bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 14px; background: #fff; border-bottom: 1px solid var(--line); }
@@ -43,6 +44,9 @@ button.danger { color: #b42318; }
 #menu[hidden] { display: none; }
 #menu button { display: block; width: 100%; text-align: left; border: 0; padding: 7px 10px; }
 #menu small { display: block; color: var(--muted); }
+#menu.ctx { width: 210px; }
+#menu.ctx button { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; }
+#menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
 
 #stage { position: relative; min-width: 0; display: flex; flex-direction: column; }
 #tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; background: #fff; border-bottom: 1px solid var(--line); }

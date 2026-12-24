@@ -259,11 +259,7 @@
       }, { type: 'number', min: 1, max: 20 }),
     ));
     g.append(h('p', 'hint', '단당 문제 수를 줄이면 문제 사이 풀이 공간이 넓어집니다.'));
-    const del = button('페이지 삭제', removePage, 'danger'); del.disabled = book.pages.length < 2;
-    g.append(row(button('페이지 복제', () => change(() => {
-      const c = clone(page()); c.id = uid(); c.blocks.forEach((x) => { x.id = uid(); });
-      book.pages.splice(pageIndex() + 1, 0, c); cur = c.id; sel = null;
-    })), del));
+    g.append(h('p', 'hint', '페이지 복제, 이동, 삭제는 왼쪽 미리보기에서 우클릭하세요.'));
     kids.push(g);
     P.replaceChildren(...kids);
     P.scrollTop = top;
@@ -327,6 +323,47 @@
       cur = book.pages[Math.min(i, book.pages.length - 1)].id; sel = null;
     });
   }
+  const freshCopy = (p) => {
+    const c = clone(p);
+    c.id = uid();
+    c.blocks.forEach((b) => { b.id = uid(); });
+    return c;
+  };
+  function duplicatePage() {
+    change(() => {
+      const c = freshCopy(page());
+      book.pages.splice(pageIndex() + 1, 0, c);
+      cur = c.id; sel = null;
+    });
+    showThumb();
+  }
+  function movePage(d) {
+    const i = pageIndex(), to = i + d;
+    if (to < 0 || to >= book.pages.length) return;
+    change(() => { book.pages.splice(to, 0, book.pages.splice(i, 1)[0]); });
+    showThumb();
+  }
+  let clip = null; // 복사한 페이지. 다른 문제집에도 붙일 수 있게 그림까지 담는다
+  function copyPage() {
+    const p = clone(page()), images = {};
+    for (const b of p.blocks) if (b.img && book.images[b.img]) images[b.img] = clone(book.images[b.img]);
+    clip = { page: p, images };
+  }
+  function cutPage() {
+    if (book.pages.length < 2) return;
+    copyPage();
+    removePage();
+  }
+  function pastePage() {
+    if (!clip) return;
+    change(() => {
+      const c = freshCopy(clip.page);
+      Object.assign(book.images, clone(clip.images));
+      book.pages.splice(pageIndex() + 1, 0, c);
+      cur = c.id; sel = null;
+    });
+    showThumb();
+  }
   $('spill').addEventListener('click', () => {
     const ids = new Set(cache.get(cur).overflow);
     change(() => {
@@ -372,17 +409,48 @@
       b.append(h('small', '', s.desc));
       return b;
     }));
-    m.hidden = false;
     const r = anchor.getBoundingClientRect();
-    m.style.left = Math.min(r.right + 8, innerWidth - m.offsetWidth - 8) + 'px';
-    m.style.top = Math.max(8, Math.min(r.top, innerHeight - m.offsetHeight - 8)) + 'px';
-    m.firstElementChild.focus();
+    m.classList.remove('ctx');
+    placeMenu(r.right + 8, r.top);
+  }
+  function placeMenu(x, y) {
+    const m = $('menu');
+    m.hidden = false;
+    m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+    m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+    m.querySelector('button:not(:disabled)').focus();
+  }
+  const focusThumb = () => $('thumbs').querySelector('.thumb.on .thumb-view')?.focus();
+  function openPageMenu(x, y) {
+    const i = pageIndex(), n = book.pages.length;
+    const m = $('menu');
+    menuFrom = $('thumbs').querySelector('.thumb.on .thumb-view');
+    const item = (text, key, fn, off, cls) => {
+      const b = button(text, () => { closeMenu(); fn(); focusThumb(); }, cls);
+      b.setAttribute('role', 'menuitem');
+      b.disabled = !!off;
+      if (key) b.append(h('small', '', key));
+      return b;
+    };
+    const add = button('새 내지 추가…', () => openMenu($('thumbs').querySelector('.thumb.on'), i + 1));
+    add.setAttribute('role', 'menuitem');
+    m.replaceChildren(
+      item('잘라내기', 'Ctrl+X', cutPage, n < 2), item('복사', 'Ctrl+C', copyPage), item('붙여넣기', 'Ctrl+V', pastePage, !clip),
+      h('hr'),
+      add, item('페이지 복제', 'Ctrl+D', duplicatePage),
+      h('hr'),
+      item('위로 이동', '', () => movePage(-1), i === 0), item('아래로 이동', '', () => movePage(1), i === n - 1),
+      h('hr'),
+      item('페이지 삭제', 'Delete', removePage, n < 2, 'danger'),
+    );
+    m.classList.add('ctx');
+    placeMenu(x, y);
   }
   const closeMenu = () => { $('menu').hidden = true; };
   $('add').addEventListener('click', () => openMenu($('add'), book.pages.length));
   document.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target)) closeMenu(); });
   $('menu').addEventListener('keydown', (e) => {
-    const list = [...$('menu').children], i = list.indexOf(document.activeElement);
+    const list = [...$('menu').querySelectorAll('button:not(:disabled)')], i = list.indexOf(document.activeElement);
     if (e.key === 'ArrowDown') list[(i + 1) % list.length].focus();
     else if (e.key === 'ArrowUp') list[(i - 1 + list.length) % list.length].focus();
     else if (e.key === 'Escape') { closeMenu(); menuFrom?.focus(); }
@@ -399,13 +467,25 @@
     if (e.target.closest('.thumb-add')) openMenu(e.target, book.pages.findIndex((p) => p.id === t.dataset.id) + 1);
     else goPage(t.dataset.id);
   });
+  T.addEventListener('contextmenu', (e) => {
+    const t = thumbOf(e);
+    if (!t) return;
+    e.preventDefault();
+    goPage(t.dataset.id);
+    openPageMenu(e.clientX, e.clientY);
+  });
   T.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey) {
+      const act = { c: copyPage, x: cutPage, v: pastePage, d: duplicatePage }[e.key.toLowerCase()];
+      if (act) { e.preventDefault(); act(); focusThumb(); }
+      return;
+    }
     const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (d) {
       const p = book.pages[pageIndex() + d];
       if (p) { goPage(p.id); T.querySelector('.thumb.on .thumb-view').focus(); }
       e.preventDefault();
-    } else if (e.key === 'Delete') removePage();
+    } else if (e.key === 'Delete') { removePage(); focusThumb(); }
   });
   let dragId = null;
   const clearDrop = () => T.querySelectorAll('.thumb').forEach((t) => t.classList.remove('drop-before', 'drop-after'));
