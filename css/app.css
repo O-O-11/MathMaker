@@ -167,3 +167,4 @@ dialog h2 { margin: 0 0 6px; font-size: 17px; }
 .eqpop.help { display: block; width: 330px; max-height: 80vh; overflow-y: auto; padding: 12px 14px; font-size: 13px; columns: 1; }
 .hrow { display: flex; } .hrow b { width: 110px; color: #9db8f5; font-weight: 400; }
 .help p { margin: 8px 0 0; color: #aaa; font-size: 12px; }
+.ver { color: var(--muted); font-size: 11px; margin-left: -6px; }
