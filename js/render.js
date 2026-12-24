@@ -11,27 +11,16 @@
     return e;
   }
 
-  /* 글 + $수식$ + **굵게** 를 DOM으로. 사용자의 글은 항상 텍스트 노드로만 넣는다 */
-  function rich(target, src) {
-    const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|\*\*([^*\n]+?)\*\*/g;
-    let last = 0, m;
-    while ((m = re.exec(src))) {
-      if (m.index > last) target.append(src.slice(last, m.index));
-      if (m[3] != null) target.append(h('b', '', m[3]));
-      else {
-        const display = m[1] != null;
-        const s = h('span', display ? 'math-display' : 'math');
-        window.katex.render(display ? m[1] : '\\displaystyle ' + m[2], s, { displayMode: display, throwOnError: false, errorColor: '#d32f2f' });
-        target.append(s);
-      }
-      last = re.lastIndex;
-    }
-    if (last < src.length) target.append(src.slice(last));
-    return target;
+  /* 지면에서 바로 고칠 수 있는 글 영역. f = 데이터 안의 위치 */
+  function ed(cls, src, f, placeholder) {
+    const e = h('div', cls + ' ed');
+    e.dataset.f = f;
+    e.dataset.ph = placeholder || '';
+    return window.Rich.fill(e, src);
   }
 
-  const field = (cls, src, placeholder) =>
-    src.trim() ? rich(h('div', cls), src) : h('div', cls + ' placeholder', placeholder);
+  // 블록 아래 기본 간격 (mm)
+  const baseGap = (b, spec) => (b.type === 'problem' ? spec.minGap : b.type === 'concept' ? 5 : 3);
 
   const pad = (n) => String(n).padStart(4, '0');
 
@@ -40,22 +29,23 @@
     e.dataset.id = b.id;
     if (b.type === 'heading') {
       const row = h('div', 'hd-row');
-      row.append(h('span', 'hd-label', b.label), field('hd-title', b.title, '유형 이름'));
+      row.append(ed('hd-label', b.label, 'label', '번호'), ed('hd-title', b.title, 'title', '유형 이름'));
       e.append(row);
-      if (b.tip.trim()) e.append(field('hd-tip', b.tip, ''));
+      if (b.showTip) e.append(ed('hd-tip', b.tip, 'tip', '핵심 설명'));
     } else if (b.type === 'group') {
       const [a, z] = ctx.range;
-      const t = field('gr-text', b.text, '다음을 계산하시오.');
-      if (a) t.prepend(h('b', 'gr-range', a === z ? `[${pad(a)}] ` : `[${pad(a)} ~ ${pad(z)}] `));
-      e.append(t);
+      if (a) e.append(h('b', 'gr-range', a === z ? `[${pad(a)}]` : `[${pad(a)} ~ ${pad(z)}]`));
+      e.append(ed('gr-text', b.text, 'text', '다음을 계산하시오.'));
     } else if (b.type === 'concept') {
-      e.append(field('cc-title', b.title, '개념 제목'), field('cc-text', b.text, '개념 설명을 입력하세요.'));
+      e.append(ed('cc-title', b.title, 'title', '개념 제목'), ed('cc-text', b.text, 'text', '개념 설명을 입력하세요.'));
+    } else if (b.type === 'text') {
+      e.append(ed('tx-text', b.text, 'text', '내용을 입력하세요.'));
     } else {
       const head = h('div', 'pb-head');
       head.append(h('span', 'pb-no', pad(ctx.no)));
       if (b.tag) head.append(h('span', 'pb-tag', b.tag));
       if (b.level) head.append(h('span', 'pb-level', b.level));
-      e.append(head, field('pb-text', b.text, '문제를 입력하세요.'));
+      e.append(head, ed('pb-text', b.text, 'text', '문제를 입력하세요.'));
       const im = b.img && ctx.images[b.img];
       if (im) {
         const img = h('img', 'pb-img');
@@ -64,20 +54,65 @@
         img.style.aspectRatio = im.w + ' / ' + im.h;
         e.append(img);
       }
-      if (b.box.trim()) {
+      if (b.showBox) {
         const box = h('div', 'pb-box');
-        box.append(h('span', 'pb-box-title', '보기'), rich(h('div'), b.box));
+        box.append(h('span', 'pb-box-title', '보기'), ed('', b.box, 'box', 'ㄱ. …'));
         e.append(box);
       }
       if (b.choices) {
         const ul = h('div', 'pb-choices');
         b.choices.forEach((c, i) => {
           const li = h('div', 'pb-choice');
-          li.append(h('span', 'pb-mark', '①②③④⑤'[i]), rich(h('span'), c));
+          li.append(h('span', 'pb-mark', '①②③④⑤'[i]), ed('', c, 'choices.' + i, ''));
           ul.append(li);
         });
         e.append(ul);
       }
+    }
+    return e;
+  }
+
+  function objectEl(o, images) {
+    const e = h('div', 'obj obj-' + o.kind);
+    e.dataset.id = o.id;
+    const s = e.style;
+    s.left = o.x + 'mm'; s.top = o.y + 'mm'; s.width = o.w + 'mm';
+    s[o.kind === 'text' ? 'minHeight' : 'height'] = o.h + 'mm';
+    const border = o.stroke && o.line ? `${o.line}mm solid ${o.stroke}` : 'none';
+    if (o.kind === 'image') {
+      const img = h('img');
+      img.src = images[o.img] ? images[o.img].src : ''; img.alt = ''; img.draggable = false;
+      e.append(img);
+    } else if (o.kind === 'line') {
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      for (const w of [3, o.line || 0.3]) { // 굵은 투명 선은 클릭용
+        const l = document.createElementNS(NS, 'line');
+        const at = { x1: 0, x2: o.w + 'mm', y1: (o.flip ? o.h : 0) + 'mm', y2: (o.flip ? 0 : o.h) + 'mm', stroke: w === 3 ? 'transparent' : o.stroke || '#333333', 'stroke-width': w + 'mm' };
+        for (const k of Object.keys(at)) l.setAttribute(k, at[k]);
+        svg.append(l);
+      }
+      e.append(svg);
+    } else if (o.kind === 'table') {
+      const t = h('table'), body = h('tbody');
+      o.cells.forEach((r, ri) => {
+        const tr = h('tr');
+        r.forEach((c, ci) => {
+          const td = h('td');
+          td.style.border = border;
+          td.append(ed('', c, `cells.${ri}.${ci}`, ''));
+          tr.append(td);
+        });
+        body.append(tr);
+      });
+      t.append(body);
+      e.append(t);
+      s.backgroundColor = o.fill;
+    } else {
+      s.border = border;
+      s.backgroundColor = o.fill;
+      if (o.kind === 'ellipse') s.borderRadius = '50%';
+      if (o.kind === 'text') e.append(ed('', o.text, 'text', '글상자'));
     }
     return e;
   }
@@ -93,7 +128,7 @@
     ul.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
   }
 
-  /* blocks: [{problem, height, gap}] (px) → 단별 인덱스, 문제당 추가 여백, 넘친 위치 */
+  /* items: [{problem, keep, brk, height, gap}] (px) → 단별 인덱스, 문제당 추가 여백, 넘친 위치 */
   function layout(items, H, perCol) {
     const cols = [[], []];
     const tooTall = [];
@@ -105,7 +140,7 @@
       need += j < items.length ? items[j].height : 0;
       const leadsProblem = j < items.length && items[j].problem;
       const full = leadsProblem && count >= perCol;
-      if (cols[c].length && !(i > 0 && items[i - 1].keep) && (full || used + need > H + 0.5)) {
+      if (cols[c].length && (items[i].brk || (!(i > 0 && items[i - 1].keep) && (full || used + need > H + 0.5)))) {
         if (c === 1) { cut = i; break; }
         c++; used = 0; count = 0;
       }
@@ -116,7 +151,7 @@
     }
     const extra = cols.map((col, ci) => {
       const probs = col.filter((i) => items[i].problem);
-      if (!probs.length) return 0;
+      if (!probs.length || perCol === Infinity) return 0;
       const sum = (list) => list.reduce((s, i) => s + items[i].height + items[i].gap, 0);
       const free = Math.max(0, H - sum(col)) / probs.length;
       const isLast = cut === items.length && (ci === 1 || !cols[1].length);
@@ -157,7 +192,9 @@
     cols.append(...colEls);
     const foot = h('div', 'pg-foot');
     foot.append(h('b', '', pageNo), h('span', '', page.chapter));
-    el.append(head, cols, foot);
+    const objs = h('div', 'pg-objs');
+    objs.append(...page.objects.map((o) => objectEl(o, book.images)));
+    el.append(head, cols, foot, objs);
     host.replaceChildren(el);
 
     let no = firstNo;
@@ -177,10 +214,11 @@
       problem: b.type === 'problem',
       keep: b.type === 'heading' || b.type === 'group',
       height: els[i].getBoundingClientRect().height,
-      gap: (b.type === 'problem' ? s.minGap + b.space : b.type === 'concept' ? 5 : 3) * MM,
+      brk: b.brk,
+      gap: Math.max(0, baseGap(b, s) + b.space) * MM,
     }));
     const H = colEls[0].getBoundingClientRect().height;
-    const L = layout(items, H, page.perCol);
+    const L = layout(items, H, page.auto ? page.perCol : Infinity);
     colEls[0].replaceChildren();
     L.cols.forEach((col, c) => col.forEach((i) => {
       els[i].style.marginBottom = items[i].gap + (items[i].problem ? L.extra[c] : 0) + 'px';
@@ -194,5 +232,5 @@
     };
   }
 
-  window.Render = { renderPage, layout, h };
+  window.Render = { renderPage, layout, baseGap, h };
 })();

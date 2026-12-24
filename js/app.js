@@ -1,15 +1,16 @@
 /* 편집기 동작 */
 (function () {
   'use strict';
-  const { STAGES, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, uid, clone, newPage, nextTypeLabel, sampleBook, normalize } = window.Model;
+  const { STAGES, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, OBJECTS, newObject, uid, clone, newPage, nextTypeLabel, sampleBook, normalize } = window.Model;
   const { renderPage, h } = window.Render;
+  const Rich = window.Rich;
   const $ = (id) => document.getElementById(id);
   const MM = 96 / 25.4;
   const THUMB_W = 160;
 
   let book = sampleBook();
   let cur = book.pages[0].id;   // 선택된 페이지
-  let sel = null;               // 선택된 블록
+  let sel = null;               // 선택된 블록이나 개체
   let zoom = 0;                 // 0 = 폭 맞춤
   let past = [], future = [];
   let lastKey = '', lastTime = 0;
@@ -17,12 +18,13 @@
 
   const pageIndex = () => Math.max(0, book.pages.findIndex((p) => p.id === cur));
   const page = () => book.pages[pageIndex()];
-  const block = () => page().blocks.find((b) => b.id === sel) || null;
+  const node = () => findNode(sel);
 
   /* ---------- 변경 / 실행 취소 ---------- */
   const snap = () => ({ book: clone(book), cur, sel });
   // key가 같고 연달아 들어온 입력은 한 번의 실행 취소로 묶는다
-  function change(fn, key) {
+  // live면 지면을 갈아 끼우지 않는다(글 입력 중)
+  function change(fn, key, live) {
     const now = Date.now();
     if (!key || key !== lastKey || now - lastTime > 1000) {
       past.push(snap());
@@ -31,7 +33,7 @@
     future = [];
     lastKey = key || ''; lastTime = now;
     fn();
-    refresh(!key);
+    refresh(!key, live);
     scheduleSave();
   }
   function travel(from, to) {
@@ -63,12 +65,12 @@
     cache = next;
   }
 
-  function refresh(withPanel) {
+  function refresh(withPanel, live) {
     if (!book.pages.some((p) => p.id === cur)) cur = book.pages[0].id;
-    if (sel && !block()) sel = null;
+    if (sel && !node()) sel = null;
     typeset();
     drawThumbs();
-    drawSheet();
+    if (live) syncSheet(); else drawSheet();
     if (withPanel) drawPanel();
     if (document.activeElement !== $('title')) $('title').value = book.title;
     $('undo').disabled = !past.length;
@@ -113,28 +115,339 @@
 
   function drawSheet() {
     const r = cache.get(cur);
+    const caret = captureCaret();
     const w = book.spec.width * MM, ht = book.spec.height * MM;
     const z = zoom || Math.min(2, Math.max(0.2, ($('canvas').clientWidth - 48) / w));
     const c = r.el.cloneNode(true);
     c.style.transform = `scale(${z})`;
+    makeEditable(c);
     $('sheet').style.width = w * z + 'px';
     $('sheet').style.height = ht * z + 'px';
-    $('sheet').replaceChildren(c);
     $('sheet').dataset.z = z;
+    $('sheet').replaceChildren(c, h('div'));
+    $('sheet').lastChild.id = 'over';
     $('zoom').textContent = Math.round(z * 100) + '%';
+    redrawLater = false;
+    restoreCaret(caret);
     markSel();
+    drawWarn();
+  }
+  function makeEditable(root) {
+    for (const e of root.querySelectorAll('.ed')) { e.contentEditable = 'true'; e.spellcheck = false; }
+    for (const e of root.querySelectorAll('.blk, .obj')) e._html = e.outerHTML;
+  }
+  function drawWarn() {
+    const r = cache.get(cur);
     const warn = $('warn');
     warn.hidden = !r.overflow.length && !r.tooTall.length;
     warn.firstElementChild.textContent = r.overflow.length
       ? `블록 ${r.overflow.length}개가 지면에 들어가지 않아 보이지 않습니다.`
       : '한 단보다 긴 블록이 있어 아래가 잘립니다. 내용이나 여백을 줄여 주세요.';
     $('spill').hidden = !r.overflow.length;
-  }
-  function markSel() {
-    for (const e of $('sheet').querySelectorAll('.blk')) e.classList.toggle('on', e.dataset.id === sel);
+    $('where').textContent = `${pageIndex() + 1} / ${book.pages.length}쪽   ·   ${STAGES[page().stage].name}   ·   문제 ${page().blocks.filter((b) => b.type === 'problem').length}개`;
   }
 
-  /* ---------- 오른쪽 편집 패널 ---------- */
+  /* 입력 중에는 커서가 있는 블록을 그대로 두고 나머지만 새 조판에 맞춘다.
+     한글 조합 중에 DOM을 갈아 끼우면 글자가 깨지기 때문이다 */
+  function syncSheet() {
+    const live = $('sheet').firstChild, now = cache.get(cur).el;
+    const act = activeEd()?.closest('.blk, .obj');
+    const ids = (root, q) => [...root.querySelectorAll(q)].map((c) => [...c.children].map((e) => e.dataset.id).join()).join('|');
+    if (ids(live, '.pg-col, .pg-objs') !== ids(now, '.pg-col, .pg-objs')) {
+      if (composing) redrawLater = true; else drawSheet();
+      return;
+    }
+    const fresh = now.cloneNode(true);
+    makeEditable(fresh);
+    const news = [...fresh.querySelectorAll('.blk, .obj')];
+    [...live.querySelectorAll('.blk, .obj')].forEach((e, i) => {
+      if (e === act) {
+        e.style.marginBottom = news[i].style.marginBottom;
+        const a = e.querySelector('.pb-choices'), b = news[i].querySelector('.pb-choices');
+        if (a && b) a.style.gridTemplateColumns = b.style.gridTemplateColumns;
+      } else if (e._html !== news[i]._html) e.replaceWith(news[i]);
+    });
+    for (const q of ['.pg-head', '.pg-foot']) live.querySelector(q).replaceWith(fresh.querySelector(q));
+    markSel();
+    drawWarn();
+  }
+
+  // 선택 표시와 끌기 손잡이
+  function markSel() {
+    for (const e of $('sheet').querySelectorAll('.blk, .obj')) e.classList.toggle('on', e.dataset.id === sel);
+    const over = $('over');
+    if (!over) return;
+    over.replaceChildren();
+    const e = sel && $('sheet').querySelector(`[data-id="${sel}"]`);
+    if (!e) return;
+    const S = $('sheet').getBoundingClientRect(), r = e.getBoundingClientRect();
+    const isObj = e.classList.contains('obj');
+    const m = isObj ? 0 : 5;
+    const x = r.left - S.left - m, y = r.top - S.top - m, w = r.width + 2 * m, ht = r.height + 2 * m;
+    const put = (cls, handle, px, py, title, pw) => {
+      const d = h('div', cls);
+      d.style.left = px + 'px'; d.style.top = py + 'px';
+      if (pw) d.style.width = pw + 'px';
+      if (handle) d.dataset.h = handle;
+      if (title) d.title = title;
+      over.append(d);
+      return d;
+    };
+    const f = put('frame' + (isObj ? '' : ' blkf'), '', x, y, '', w);
+    f.style.height = ht + 'px';
+    put('grip', isObj ? 'move' : 'order', x - 22, y, isObj ? '끌어서 옮기기' : '끌어서 순서 바꾸기').textContent = '✥';
+    if (isObj) {
+      const o = node();
+      if (o.kind !== 'line' || o.w || !o.h) put('knob', 'e', x + w, y + ht / 2, '너비').style.cursor = 'ew-resize';
+      put('knob', 's', x + w / 2, y + ht, '높이').style.cursor = 'ns-resize';
+      put('knob', 'se', x + w, y + ht, '크기').style.cursor = 'nwse-resize';
+    } else {
+      const gap = parseFloat(e.style.marginBottom) * +$('sheet').dataset.z;
+      put('gapbar', 'gap', x, Math.min(r.bottom - S.top + gap, S.height - 8), '끌어서 아래 간격 조절', w);
+    }
+  }
+
+  /* ---------- 지면에서 바로 입력 ---------- */
+  let composing = false, redrawLater = false;
+  let lastRange = null; // 도구 모음을 누르는 동안에도 기억할 커서 위치
+  const activeEd = () => (document.activeElement?.isContentEditable ? document.activeElement.closest('#sheet .ed') : null);
+  const ownerId = (ed) => ed.closest('.blk, .obj').dataset.id;
+  const findNode = (id) => page().blocks.find((b) => b.id === id) || page().objects.find((o) => o.id === id) || null;
+  const getField = (n, f) => f.split('.').reduce((v, k) => v?.[k], n);
+  function setField(n, f, v) {
+    const ks = f.split('.'), last = ks.pop();
+    ks.reduce((o, k) => o[k], n)[last] = v;
+  }
+  const edOf = (id, f) => $('sheet').querySelector(`[data-id="${id}"] .ed[data-f="${f}"]`);
+  const rangeIn = (ed) => {
+    const s = getSelection();
+    return s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer) ? Rich.outside(s.getRangeAt(0)) : null;
+  };
+  const isBackward = () => {
+    const s = getSelection(), r = s.rangeCount && s.getRangeAt(0);
+    return !!r && !r.collapsed && s.anchorNode === r.endContainer && s.anchorOffset === r.endOffset;
+  };
+  function captureCaret() {
+    const ed = activeEd();
+    if (!ed) return null;
+    return { id: ownerId(ed), f: ed.dataset.f, src: Rich.read(ed), marked: Rich.read(ed, rangeIn(ed)), back: isBackward() };
+  }
+  function restoreCaret(c) {
+    if (!c) return;
+    const ed = edOf(c.id, c.f), n = findNode(c.id);
+    if (!ed || !n) return;
+    // 실행 취소 등으로 내용이 달라졌으면 옛 글로 덮지 않고 커서만 끝에 둔다
+    if (getField(n, c.f) === c.src) Rich.fill(ed, c.marked);
+    Rich.restore(ed, c.back);
+  }
+  // 화면의 글을 데이터에 반영. force면 서식 DOM을 깨끗이 다시 그린다
+  function commitEd(ed, force) {
+    const n = findNode(ownerId(ed));
+    if (!n) return;
+    const f = ed.dataset.f, src = Rich.read(ed);
+    ed.classList.toggle('placeholder', Rich.isEmpty(src));
+    if (!composing && (force || Rich.needsFill(ed, src))) {
+      const marked = Rich.read(ed, rangeIn(ed)), back = isBackward();
+      Rich.fill(ed, marked);
+      Rich.restore(ed, back);
+    }
+    if (getField(n, f) !== src) change(() => setField(findNode(n.id), f, src), n.id + f, true);
+    else if (redrawLater && !composing) drawSheet();
+  }
+
+  let quiet = false; // execCommand가 도중에 내는 input을 무시
+  const SH = $('sheet');
+  SH.addEventListener('input', (e) => { const ed = e.target.closest?.('.ed'); if (ed && !quiet) commitEd(ed); });
+  SH.addEventListener('compositionstart', () => { composing = true; });
+  SH.addEventListener('compositionend', (e) => {
+    composing = false;
+    const ed = e.target.closest?.('.ed');
+    if (ed) commitEd(ed);
+    if (redrawLater) drawSheet();
+  });
+  SH.addEventListener('focusin', (e) => {
+    const ed = e.target.closest('.ed');
+    if (ed && ownerId(ed) !== sel) select(ownerId(ed));
+  });
+  SH.addEventListener('keydown', (e) => {
+    const ed = e.target.closest('.ed');
+    if (!ed || e.isComposing) return;
+    const f = ed.dataset.f;
+    if (e.key === 'Tab') {
+      const all = [...SH.querySelectorAll('.ed')];
+      const n = all[all.indexOf(ed) + (e.shiftKey ? -1 : 1)];
+      if (n) { e.preventDefault(); focusEnd(n); }
+    } else if (e.key === 'Enter' && (/^choices/.test(f) || f === 'label' || (f === 'title'))) {
+      e.preventDefault();
+      const all = [...ed.closest('.blk').querySelectorAll('.ed')];
+      const n = all[all.indexOf(ed) + 1];
+      if (n) focusEnd(n);
+    } else if (e.key === 'Escape') ed.blur();
+  });
+  SH.addEventListener('paste', (e) => {
+    if (!e.target.closest('.ed') || [...e.clipboardData.files].some((x) => x.type.startsWith('image/'))) return;
+    e.preventDefault(); // 다른 프로그램의 서식은 버리고 글자만
+    document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\r/g, ''));
+  });
+  SH.addEventListener('drop', (e) => { if (e.target.closest('.ed')) e.preventDefault(); });
+  function focusEnd(ed) {
+    ed.focus({ preventScroll: true });
+    const r = document.createRange();
+    r.selectNodeContents(ed.lastElementChild || ed);
+    r.collapse(false);
+    const s = getSelection();
+    s.removeAllRanges(); s.addRange(r);
+    ed.scrollIntoView({ block: 'nearest' });
+  }
+  const focusNode = (id) => { const ed = $('sheet').querySelector(`[data-id="${id}"] .ed:not(.hd-label)`); if (ed) focusEnd(ed); };
+
+  /* ---------- 글자 / 문단 모양 ---------- */
+  document.addEventListener('selectionchange', () => {
+    const ed = activeEd(), r = ed && rangeIn(ed);
+    if (!r) return;
+    lastRange = r.cloneRange();
+    for (const b of $('fmt').querySelectorAll('[data-cmd], [data-align]')) {
+      const c = b.dataset.cmd || b.dataset.align;
+      if (c !== 'removeFormat') b.classList.toggle('on', document.queryCommandState(c));
+    }
+    // 선택했을 때는 끝 글자, 커서만 있을 때는 그 자리의 모양을 보여 준다
+    const at = r.endContainer.nodeType === 1 ? r.endContainer.childNodes[Math.max(0, r.endOffset - 1)] || r.endContainer : r.endContainer;
+    const cs = getComputedStyle(at.nodeType === 1 ? at : at.parentElement);
+    if (document.activeElement !== $('size')) $('size').value = Math.round(parseFloat(cs.fontSize) * 7.5) / 10;
+    $('font').value = Rich.fontKey(cs.fontFamily) || '';
+  });
+  // selectionchange는 한 박자 늦게 오므로, 쓰기 직전에 지금 선택을 읽는다
+  function edAtCaret() {
+    const act = activeEd(), now = act && rangeIn(act);
+    if (now) lastRange = now.cloneRange();
+    const at = lastRange?.startContainer;
+    return (at?.isConnected && (at.nodeType === 1 ? at : at.parentElement).closest('#sheet .ed')) || null;
+  }
+  // 커서가 있던 글, 없으면 선택한 블록 전체에 적용
+  function format(cmd, value) {
+    let eds;
+    const edAt = edAtCaret();
+    if (edAt && ownerId(edAt) === sel) {
+      edAt.focus({ preventScroll: true });
+      const s = getSelection();
+      s.removeAllRanges(); s.addRange(Rich.outside(lastRange));
+      eds = [edAt];
+    } else eds = sel ? [...SH.querySelectorAll(`[data-id="${sel}"] .ed`)] : [];
+    if (!eds.length) { tell('먼저 글을 클릭하거나 블록을 선택하세요.'); return; }
+    lastKey = '';
+    const whole = eds[0] !== edAt;
+    const fields = eds.map((ed) => [ownerId(ed), ed.dataset.f]);
+    for (const [id, f] of fields) {
+      const ed = edOf(id, f);
+      if (!ed) continue;
+      if (whole) { ed.focus({ preventScroll: true }); getSelection().selectAllChildren(ed); }
+      const r = rangeIn(ed);
+      quiet = true;
+      if (cmd === 'size' && r.collapsed) {
+        // 다음에 칠 글자부터 적용
+        const sp = h('span', '', '\u200B');
+        sp.style.fontSize = value + 'pt';
+        r.insertNode(sp);
+        getSelection().collapse(sp.firstChild, 1);
+        quiet = false;
+        return;
+      }
+      document.execCommand('styleWithCSS', false, cmd !== 'size');
+      document.execCommand(cmd === 'size' ? 'fontSize' : cmd, false, cmd === 'size' ? '7' : value);
+      if (cmd === 'size') {
+        for (const x of ed.querySelectorAll('font[size="7"]')) {
+          x.removeAttribute('size');
+          x.style.fontSize = value + 'pt';
+          for (const y of x.querySelectorAll('[style*="font-size"]')) if (!y.closest('.math')) y.style.fontSize = '';
+        }
+      }
+      quiet = false;
+      // 커서만 있을 때는 다음 글자부터 적용되도록 DOM을 건드리지 않는다
+      commitEd(ed, !rangeIn(ed)?.collapsed);
+    }
+  }
+  $('ribbon').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  $('fmt').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) format(b.dataset.cmd || b.dataset.align);
+  });
+  $('font').append(...Object.entries(Rich.FONTS).map(([k, f]) => new Option(f.name, k)));
+  $('font').addEventListener('change', (e) => format('fontName', Rich.firstFamily(Rich.FONTS[e.target.value].css)));
+  $('size').addEventListener('change', (e) => { const n = clampNum(e.target.value, 4, 100); if (n) format('size', n); });
+  $('color').addEventListener('change', (e) => format('foreColor', e.target.value));
+  $('hilite').addEventListener('change', (e) => format('hiliteColor', e.target.value));
+
+  let tellTimer = 0;
+  function tell(t) {
+    status(t, true);
+    clearTimeout(tellTimer);
+    tellTimer = setTimeout(() => status(''), 3500);
+  }
+
+  /* ---------- 수식 편집기 ---------- */
+  const SNIPS = [
+    ['분수', '\\frac{', '}{}'], ['거듭제곱', '^{', '}'], ['아래첨자', '_{', '}'], ['루트', '\\sqrt{', '}'],
+    ['≤', '\\le ', ''], ['≥', '\\ge ', ''], ['≠', '\\ne ', ''], ['±', '\\pm ', ''], ['×', '\\times ', ''], ['÷', '\\div ', ''],
+    ['∑', '\\sum_{k=1}^{n} ', ''], ['∫', '\\int_{a}^{b} ', ''], ['lim', '\\lim_{x \\to 0} ', ''], ['벡터', '\\overrightarrow{', '}'],
+    ['∠', '\\angle ', ''], ['△', '\\triangle ', ''], ['π', '\\pi ', ''], ['∞', '\\infty ', ''],
+    ['괄호', '\\left(', '\\right)'], ['연립', '\\begin{cases} ', ' \\\\ \\end{cases}'], ['행렬', '\\begin{pmatrix} ', ' & \\\\ & \\end{pmatrix}'],
+  ];
+  function editMath(old) {
+    let range = null, ed;
+    if (old) ed = old.closest('.ed');
+    else {
+      ed = edAtCaret();
+      if (!ed) { tell('수식을 넣을 글을 먼저 클릭하세요.'); return; }
+      range = Rich.outside(lastRange);
+    }
+    const d = $('eqdlg');
+    const form = h('form'); form.method = 'dialog';
+    const ta = h('textarea'); ta.value = old ? old.dataset.tex : ''; ta.setAttribute('aria-label', '수식 (LaTeX)');
+    ta.placeholder = '예) x^2-3x+2=0';
+    const view = h('div'); view.id = 'eqview';
+    const chk = h('input'); chk.type = 'checkbox'; chk.checked = !!old?.classList.contains('math-display');
+    const lab = h('label', 'check'); lab.append(chk, '가운데에 별도 줄로 넣기');
+    const tex = () => ta.value.replace(/[$⟦⟧]/g, '').replace(/\s*\n\s*/g, ' ').trim();
+    const show = () => view.replaceChildren(tex() ? Rich.mathEl(tex(), chk.checked) : '미리보기');
+    ta.addEventListener('input', show); chk.addEventListener('input', show);
+    const keys = h('div', 'keys');
+    for (const [t, a, b] of SNIPS) {
+      const k = button(t, () => {
+        const s = ta.selectionStart, z = ta.selectionEnd;
+        ta.setRangeText(a + ta.value.slice(s, z) + b, s, z, 'end');
+        ta.selectionStart = ta.selectionEnd = z + a.length;
+        ta.focus(); show();
+      });
+      k.type = 'button';
+      keys.append(k);
+    }
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+    const cancel = button('취소', () => d.close()); cancel.type = 'button';
+    const end = h('div', 'end'); end.append(cancel, h('button', 'primary', '넣기 (Enter)'));
+    form.append(h('h2', '', '수식 편집기'), keys, ta, view, lab, end);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      d.close();
+      if (!ed.isConnected) return;
+      const t = tex();
+      const r = document.createRange();
+      if (old) { r.setStartBefore(old); r.setEndAfter(old); } else r.setStart(range.startContainer, range.startOffset), r.setEnd(range.endContainer, range.endOffset);
+      r.deleteContents();
+      if (t) { r.insertNode(Rich.mathEl(t, chk.checked)); r.collapse(false); }
+      ed.focus({ preventScroll: true });
+      const s = getSelection();
+      s.removeAllRanges(); s.addRange(r);
+      lastKey = '';
+      commitEd(ed, true);
+    });
+    d.replaceChildren(form);
+    show();
+    d.showModal();
+    ta.focus();
+  }
+  $('eq').addEventListener('click', () => editMath());
+
+  /* ---------- 오른쪽 속성 패널 ---------- */
   function input(label, value, on, attrs) {
     const wrap = h('label', 'f');
     const a = attrs || {};
@@ -154,124 +467,112 @@
   const row = (...kids) => { const r = h('div', 'row'); r.append(...kids); return r; };
   const clampNum = (v, lo, hi) => (v.trim() !== '' && Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : null);
 
-  const SNIPS = [
-    ['분수', '\\frac{', '}{}'], ['거듭제곱', '^{', '}'], ['아래첨자', '_{', '}'], ['루트', '\\sqrt{', '}'],
-    ['≤', '\\le ', ''], ['≥', '\\ge ', ''], ['≠', '\\ne ', ''], ['×', '\\times ', ''],
-    ['∑', '\\sum_{k=1}^{n} ', ''], ['∫', '\\int_{a}^{b} ', ''], ['lim', '\\lim_{x \\to 0} ', ''], ['벡터', '\\overrightarrow{', '}'],
-  ];
-  let lastField = null;
-  function insertSnippet(pre, post) {
-    const e = lastField;
-    if (!e || !e.isConnected) return;
-    const { selectionStart: a, selectionEnd: z, value } = e;
-    // 앞쪽 $ 개수가 홀수면 이미 수식 안이다
-    const inside = (value.slice(0, a).match(/\$/g) || []).length % 2 === 1;
-    const l = (inside ? '' : '$') + pre, r = post + (inside ? '' : '$');
-    e.focus();
-    e.setRangeText(l + value.slice(a, z) + r, a, z, 'end');
-    e.selectionStart = e.selectionEnd = z + l.length;
-    e.dispatchEvent(new Event('input'));
-  }
-
   function drawPanel() {
     const P = $('panel');
-    const p = page(), b = block();
+    const p = page(), b = node();
     const top = P.dataset.sel === String(sel) ? P.scrollTop : 0;
     P.dataset.sel = String(sel);
-    const kids = [];
-
-    if (b) {
-      const s = h('section');
-      const set = (k) => (v) => change(() => { block()[k] = v; }, b.id + k);
-      const area = (label, k, rows, ph) => input(label, b[k], set(k), { tag: 'textarea', rows, 'data-k': k, placeholder: ph || '' });
-      s.append(h('h2', '', { problem: '문제', heading: '유형 제목', group: '지시문', concept: '개념 상자' }[b.type] + ' 편집'));
-      const keys = h('div', 'keys');
-      for (const [t, pre, post] of SNIPS) {
-        const k = button(t, () => insertSnippet(pre, post));
-        k.addEventListener('mousedown', (e) => e.preventDefault());
-        keys.append(k);
-      }
-      if (b.type === 'heading') {
-        s.append(input('번호', b.label, set('label')), input('유형 이름', b.title, set('title'), { 'data-k': 'title' }), area('핵심 설명 (선택)', 'tip', 3), keys);
-      } else if (b.type === 'group') {
-        s.append(area('지시문', 'text', 3, '다음을 계산하시오.'), keys, h('p', 'hint', '문제 번호 범위는 자동으로 붙습니다.'));
-      } else if (b.type === 'concept') {
-        s.append(input('제목', b.title, set('title')), area('설명', 'text', 10), keys);
-      } else {
-        s.append(area('문제', 'text', 6, '예) $x^2-3x+2=0$의 두 근의 합을 구하시오.'), keys,
-          h('p', 'hint', '수식은 $ $ 사이에, 가운데 정렬 수식은 $$ $$ 사이에 LaTeX로 씁니다. 굵게는 **글자**.'));
-        const chk = h('label', 'check');
-        const c = h('input'); c.type = 'checkbox'; c.checked = !!b.choices;
-        c.addEventListener('change', () => change(() => {
-          const t = block();
-          if (!c.checked) t.oldChoices = t.choices; // 다시 켜면 되살린다
-          t.choices = c.checked ? (t.oldChoices || ['', '', '', '', '']) : null;
-        }));
-        chk.append(c, '객관식 (5지선다)');
-        s.append(chk);
-        if (b.choices) {
-          b.choices.forEach((v, i) => {
-            const d = h('div', 'choice');
-            const e = h('input'); e.value = v; e.setAttribute('aria-label', `선택지 ${i + 1}`);
-            e.addEventListener('input', () => change(() => { block().choices[i] = e.value; }, b.id + 'c' + i));
-            d.append('①②③④⑤'[i], e);
-            s.append(d);
-          });
-        }
-        s.append(area('보기 상자 (선택)', 'box', 3, 'ㄱ. …'));
+    const s = h('section');
+    const set = (k) => (v) => change(() => { node()[k] = v; }, b.id + k);
+    const num = (label, k, lo, hi, step) => input(label, b[k], (v) => {
+      const n = clampNum(v, lo, hi);
+      if (n !== null) change(() => { if (k === 'space') freezeGaps(); node()[k] = n; }, b.id + k);
+    }, { type: 'number', min: lo, max: hi, step: step || 1 });
+    const check = (label, on, fn) => {
+      const l = h('label', 'check'), c = h('input');
+      c.type = 'checkbox'; c.checked = on;
+      c.addEventListener('change', () => change(() => fn(c.checked)));
+      l.append(c, label);
+      return l;
+    };
+    if (!b) {
+      s.append(h('h2', '', '편집'), h('p', 'hint', '지면의 글을 클릭하고 바로 입력하세요. 글상자, 표, 그림, 도형은 원하는 자리로 끌어다 놓을 수 있습니다.'));
+    } else if (b.type === 'object') {
+      s.append(h('h2', '', OBJECTS[b.kind]));
+      s.append(row(num('가로 위치 (mm)', 'x', -400, 600), num('세로 위치 (mm)', 'y', -400, 800)), row(num('너비 (mm)', 'w', 0, 600), num('높이 (mm)', 'h', 0, 800)));
+      if (b.kind === 'table') {
+        const cols = b.cells[0].length;
+        const act = (t, fn, off) => { const x = button(t, () => change(() => fn(node()))); x.disabled = !!off; return x; };
         s.append(row(
-          input('표시', b.tag, set('tag'), { tag: 'select', options: [['', '없음'], ['대표문제', '대표문제'], ['중요', '중요'], ['서술형', '서술형']] }),
-          input('난이도', b.level, set('level'), { tag: 'select', options: [['', '없음'], ['하', '하'], ['중', '중'], ['상', '상']] }),
-        ));
-        s.append(input('추가 풀이 공간 (mm)', b.space, (v) => {
-          const n = clampNum(v, 0, 200);
-          if (n !== null) change(() => { block().space = n; }, b.id + 'space');
-        }, { type: 'number', min: 0, max: 200, step: 5 }));
+          act('줄 추가', (o) => { o.h = r1(o.h * (o.cells.length + 1) / o.cells.length); o.cells.push(Array(cols).fill('')); }, b.cells.length >= 50),
+          act('줄 삭제', (o) => { o.h = r1(o.h * (o.cells.length - 1) / o.cells.length); o.cells.pop(); }, b.cells.length < 2),
+          act('칸 추가', (o) => o.cells.forEach((r) => r.push('')), cols >= 20),
+          act('칸 삭제', (o) => o.cells.forEach((r) => r.pop()), cols < 2),
+        ), h('p', 'hint', 'Tab으로 다음 칸으로 갑니다. 줄과 칸은 맨 끝에서 늘고 줄어듭니다.'));
+      }
+      if (b.kind !== 'image') {
+        const line = [num('선 굵기 (mm)', 'line', 0, 5, 0.1)];
+        line.push(input('선 색', b.stroke || '#333333', set('stroke'), { type: 'color' }));
+        s.append(row(...line));
+        if (b.kind === 'line') s.append(check('반대 방향으로 기울이기', b.flip, (v) => { node().flip = v; }));
+        else {
+          s.append(check('배경 채우기', !!b.fill, (v) => { node().fill = v ? '#e8f5ec' : ''; }));
+          if (b.fill) s.append(input('배경 색', b.fill, set('fill'), { type: 'color' }));
+        }
+      }
+      const order = (t, end) => button(t, () => change(() => {
+        const L = page().objects, i = L.findIndex((o) => o.id === sel);
+        const [o] = L.splice(i, 1);
+        if (end) L.push(o); else L.unshift(o);
+      }));
+      s.append(row(order('맨 앞으로', true), order('맨 뒤로', false)), h('p'));
+    } else {
+      s.append(h('h2', '', { problem: '문제', heading: '유형 제목', group: '지시문', concept: '개념 상자', text: '본문' }[b.type]));
+      if (b.type === 'heading') s.append(check('핵심 설명', b.showTip, (v) => { node().showTip = v; if (!v) node().tip = ''; }));
+      if (b.type === 'group') s.append(h('p', 'hint', '문제 번호 범위는 자동으로 붙습니다.'));
+      if (b.type === 'problem') {
+        s.append(
+          check('객관식 (5지선다)', !!b.choices, (v) => {
+            const t = node();
+            if (!v) t.oldChoices = t.choices; // 다시 켜면 되살린다
+            t.choices = v ? (t.oldChoices || ['', '', '', '', '']) : null;
+          }),
+          check('보기 상자', b.showBox, (v) => { node().showBox = v; if (!v) node().box = ''; }),
+          row(
+            input('표시', b.tag, set('tag'), { tag: 'select', options: [['', '없음'], ['대표문제', '대표문제'], ['중요', '중요'], ['서술형', '서술형']] }),
+            input('난이도', b.level, set('level'), { tag: 'select', options: [['', '없음'], ['하', '하'], ['중', '중'], ['상', '상']] }),
+          ),
+        );
         const pick = h('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true;
         pick.addEventListener('change', () => pick.files[0] && addImage(pick.files[0], b.id));
-        const imgs = row(button(b.img ? '그림 바꾸기' : '그림 넣기', () => pick.click()));
-        if (b.img) imgs.append(button('그림 빼기', () => change(() => { block().img = ''; })));
-        s.append(imgs, pick, h('p', 'hint', '캡처한 그림은 Ctrl+V로 바로 붙여넣을 수 있습니다.'));
-        if (b.img) s.append(input('그림 너비', b.imgWidth, (v) => change(() => { block().imgWidth = +v; }, b.id + 'iw'), { type: 'range', min: 10, max: 100 }));
+        const imgs = row(button(b.img ? '문제 그림 바꾸기' : '문제 안에 그림', () => pick.click()));
+        if (b.img) imgs.append(button('빼기', () => change(() => { node().img = ''; })));
+        s.append(imgs, pick, h('p'));
+        if (b.img) s.append(input('그림 너비', b.imgWidth, (v) => change(() => { node().imgWidth = +v; }, b.id + 'iw'), { type: 'range', min: 10, max: 100 }));
       }
+      s.append(num('아래 간격 더하기 (mm)', 'space', -20, 280), check('이 블록부터 다음 단', b.brk, (v) => { node().brk = v; }));
       const i = p.blocks.indexOf(b);
-      const up = button('↑ 위로', () => moveBlock(-1)); up.disabled = i === 0;
-      const down = button('↓ 아래로', () => moveBlock(1)); down.disabled = i === p.blocks.length - 1;
-      s.append(row(up, down, button('복제', () => change(() => {
-        const c = clone(block()); c.id = uid();
-        page().blocks.splice(i + 1, 0, c); sel = c.id;
-      })), button('삭제', removeBlock, 'danger')));
-      kids.push(s);
-    } else {
-      const s = h('section');
-      s.append(h('h2', '', '블록 편집'), h('p', 'hint', '지면에서 문제나 제목을 클릭하면 여기서 내용을 고칠 수 있습니다.'));
-      kids.push(s);
+      const up = button('↑', () => moveBlock(-1)); up.disabled = i === 0; up.title = '위로';
+      const down = button('↓', () => moveBlock(1)); down.disabled = i === p.blocks.length - 1; down.title = '아래로';
+      s.append(row(up, down), h('p'));
     }
+    if (b) s.append(row(button('복제', () => change(() => insertCopy(node()))), button('삭제', removeNode, 'danger')));
 
     const g = h('section');
     g.append(h('h2', '', `페이지 설정 (${book.startPage + pageIndex()}쪽)`));
     g.append(input('단원명', p.chapter, (v) => change(() => { page().chapter = v; }, p.id + 'ch'), { placeholder: '예) 01 다항식의 연산' }));
-    g.append(row(
-      input('단계', p.stage, (v) => change(() => { const q = page(); q.stage = v; q.perCol = STAGES[v].perCol; }), { tag: 'select', options: Object.entries(STAGES).map(([k, v]) => [k, v.name]) }),
-      input('단당 문제 수', p.perCol, (v) => {
-        const n = clampNum(v, 1, 20);
-        if (n !== null) change(() => { page().perCol = Math.round(n); }, p.id + 'pc');
-      }, { type: 'number', min: 1, max: 20 }),
-    ));
-    g.append(h('p', 'hint', '단당 문제 수를 줄이면 문제 사이 풀이 공간이 넓어집니다.'));
+    g.append(input('단계', p.stage, (v) => change(() => { const q = page(); q.stage = v; q.perCol = STAGES[v].perCol; }), { tag: 'select', options: Object.entries(STAGES).map(([k, v]) => [k, v.name]) }));
+    g.append(input('문제 간격', p.auto ? '1' : '', (v) => change(() => {
+      if (!v) { freezeGaps(); return; }
+      page().auto = true;
+      page().blocks.forEach((x) => { x.space = 0; x.brk = false; });
+    }), { tag: 'select', options: [['1', '자동으로 고르게'], ['', '직접 조절']] }));
+    if (p.auto) g.append(input('단당 문제 수', p.perCol, (v) => {
+      const n = clampNum(v, 1, 20);
+      if (n !== null) change(() => { page().perCol = Math.round(n); }, p.id + 'pc');
+    }, { type: 'number', min: 1, max: 20 }));
+    g.append(h('p', 'hint', p.auto ? '블록 아래의 초록 막대를 끌면 간격을 직접 조절할 수 있습니다.' : '"자동으로 고르게"를 고르면 간격이 처음 상태로 맞춰집니다.'));
     g.append(h('p', 'hint', '페이지 복제, 이동, 삭제는 왼쪽 미리보기에서 우클릭하세요.'));
-    kids.push(g);
-    P.replaceChildren(...kids);
+    P.replaceChildren(s, g);
     P.scrollTop = top;
   }
 
-  /* ---------- 블록 / 페이지 조작 ---------- */
-  function select(id, focus) {
+  /* ---------- 블록 / 개체 / 페이지 조작 ---------- */
+  function select(id) {
     sel = id;
     lastKey = '';
     markSel();
     drawPanel();
-    if (focus) ($('panel').querySelector('[data-k=text], [data-k=title]') || {}).focus?.();
   }
   function addBlock(type) {
     change(() => {
@@ -281,7 +582,29 @@
       list.splice(i < 0 ? list.length : i + 1, 0, b);
       sel = b.id;
     });
-    $('panel').querySelector('[data-k=text], [data-k=title]')?.focus();
+    focusNode(sel);
+  }
+  // 지금 화면에 보이는 지면의 가운데 (mm)
+  function viewCenter() {
+    const c = $('canvas').getBoundingClientRect(), s = SH.getBoundingClientRect(), z = +SH.dataset.z * MM;
+    const y = (Math.max(c.top, s.top) + Math.min(c.bottom, s.bottom)) / 2 - s.top;
+    return { x: book.spec.width / 2, y: y / z };
+  }
+  function addObject(kind, extra) {
+    const o = newObject(kind, extra), c = viewCenter();
+    o.x = r1(c.x - o.w / 2); o.y = r1(Math.max(0, c.y - o.h / 2));
+    change(() => { page().objects.push(o); sel = o.id; });
+    if (o.kind === 'text' || o.kind === 'table') focusNode(o.id);
+  }
+  function insertCopy(n) {
+    const c = clone(n), p = page();
+    c.id = uid();
+    if (c.type === 'object') { c.x = r1(c.x + 5); c.y = r1(c.y + 5); p.objects.push(c); }
+    else {
+      const i = p.blocks.findIndex((x) => x.id === sel);
+      p.blocks.splice(i < 0 ? p.blocks.length : i + 1, 0, c);
+    }
+    sel = c.id;
   }
   function moveBlock(d) {
     change(() => {
@@ -290,11 +613,12 @@
       list.splice(i + d, 0, list.splice(i, 1)[0]);
     });
   }
-  function removeBlock() {
+  function removeNode() {
     change(() => {
-      const list = page().blocks, i = list.findIndex((x) => x.id === sel);
+      const p = page(), list = node().type === 'object' ? p.objects : p.blocks;
+      const i = list.findIndex((x) => x.id === sel);
       list.splice(i, 1);
-      sel = (list[i] || list[i - 1] || {}).id || null;
+      sel = list === p.blocks ? (list[i] || list[i - 1] || {}).id || null : null;
     });
   }
   function goPage(id) {
@@ -326,7 +650,7 @@
   const freshCopy = (p) => {
     const c = clone(p);
     c.id = uid();
-    c.blocks.forEach((b) => { b.id = uid(); });
+    for (const n of [...c.blocks, ...c.objects]) n.id = uid();
     return c;
   };
   function duplicatePage() {
@@ -346,7 +670,7 @@
   let clip = null; // 복사한 페이지. 다른 문제집에도 붙일 수 있게 그림까지 담는다
   function copyPage() {
     const p = clone(page()), images = {};
-    for (const b of p.blocks) if (b.img && book.images[b.img]) images[b.img] = clone(book.images[b.img]);
+    for (const b of [...p.blocks, ...p.objects]) if (b.img && book.images[b.img]) images[b.img] = clone(book.images[b.img]);
     clip = { page: p, images };
   }
   function cutPage() {
@@ -370,7 +694,8 @@
       const p = page();
       const moved = p.blocks.filter((b) => ids.has(b.id));
       p.blocks = p.blocks.filter((b) => !ids.has(b.id));
-      const n = { id: uid(), stage: p.stage, chapter: p.chapter, perCol: p.perCol, blocks: moved };
+      const n = { id: uid(), stage: p.stage, chapter: p.chapter, perCol: p.perCol, auto: p.auto, blocks: moved, objects: [] };
+      moved[0].brk = false;
       book.pages.splice(pageIndex() + 1, 0, n);
       cur = n.id; sel = null;
     });
@@ -384,12 +709,19 @@
       const im = new Image();
       im.onerror = () => alert('지원하지 않는 그림 형식입니다.');
       im.onload = () => {
+        const id = uid();
+        const pic = { src: rd.result, w: im.naturalWidth || 300, h: im.naturalHeight || 200 };
+        if (!blockId) { // 지면 위에 자유롭게 놓는 그림
+          const w = Math.max(10, Math.min(70, pic.w / MM));
+          book.images[id] = pic;
+          addObject('image', { img: id, w: r1(w), h: r1(w * pic.h / pic.w) });
+          return;
+        }
         // 읽는 동안 다른 곳을 선택했더라도 원래 문제에 넣는다
         const target = book.pages.flatMap((p) => p.blocks).find((b) => b.id === blockId);
         if (!target) return;
         change(() => {
-          const id = uid();
-          book.images[id] = { src: rd.result, w: im.naturalWidth || 300, h: im.naturalHeight || 200 };
+          book.images[id] = pic;
           target.img = id;
         });
       };
@@ -516,33 +848,199 @@
   });
   T.addEventListener('dragend', () => { dragId = null; clearDrop(); });
 
-  /* ---------- 지면 ---------- */
-  $('canvas').addEventListener('click', (e) => select(e.target.closest('.blk')?.dataset.id || null));
-  $('canvas').addEventListener('dblclick', (e) => { const b = e.target.closest('.blk'); if (b) select(b.dataset.id, true); });
-  $('panel').addEventListener('focusin', (e) => { if (e.target.matches('textarea, input:not([type]), .choice input')) lastField = e.target; });
-  $('tools').addEventListener('click', (e) => { const t = e.target.dataset.add; if (t) addBlock(t); });
-  const setZoom = (d) => { zoom = Math.min(3, Math.max(0.3, Math.round((+$('sheet').dataset.z + d) * 10) / 10)); drawSheet(); };
+  /* ---------- 지면: 선택, 개체 끌기 ---------- */
+  let dragged = false;
+  $('canvas').addEventListener('click', (e) => {
+    if (dragged) { dragged = false; return; }
+    if (e.target.closest('#over')) return;
+    const id = e.target.closest('.blk, .obj')?.dataset.id || null;
+    if (id !== sel) select(id);
+  });
+  // 클릭으로 커서가 수식 안에 갇히면 입력이 안 되므로, 가까운 쪽 옆으로 빼낸다
+  SH.addEventListener('click', (e) => {
+    const s = getSelection(), n = s.anchorNode;
+    if (!n || !s.isCollapsed) return;
+    // 수식 근처만 눌러도 브라우저가 커서를 수식 안에 넣는 일이 있어 커서 위치도 본다
+    const m = (n.nodeType === 1 ? n : n.parentElement).closest('.ed .math') || e.target.closest('.ed .math');
+    if (!m) return;
+    const b = m.getBoundingClientRect(), r = document.createRange();
+    if (e.clientX < b.left + b.width / 2) r.setStartBefore(m); else r.setStartAfter(m);
+    r.collapse(true);
+    m.closest('.ed').focus({ preventScroll: true });
+    s.removeAllRanges(); s.addRange(r);
+  });
+  SH.addEventListener('dblclick', (e) => {
+    const m = e.target.closest('.ed .math');
+    if (m) { e.preventDefault(); editMath(m); }
+  });
+
+  // 끄는 동안 move, 놓을 때 done. 움직임은 mm로 준다
+  function drag(e, move, done) {
+    const z = +SH.dataset.z * MM, x0 = e.clientX, y0 = e.clientY;
+    let moved = false;
+    const on = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 3) return;
+      moved = true;
+      move((ev.clientX - x0) / z, (ev.clientY - y0) / z, ev);
+    };
+    const off = (ev) => {
+      removeEventListener('pointermove', on); removeEventListener('pointerup', off); removeEventListener('pointercancel', off);
+      if (moved && ev.type === 'pointerup') { dragged = true; setTimeout(() => { dragged = false; }, 0); done(); }
+      else if (moved) drawSheet();
+    };
+    addEventListener('pointermove', on); addEventListener('pointerup', off); addEventListener('pointercancel', off);
+  }
+  const r1 = (n) => Math.round(n * 10) / 10;
+  SH.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    let kind = e.target.dataset.h;
+    const el = e.target.closest('.obj');
+    if (!kind && el && !e.target.closest('.ed')) { if (sel !== el.dataset.id) select(el.dataset.id); kind = 'move'; }
+    if (!kind) return;
+    e.preventDefault();
+    document.activeElement?.blur?.();
+    const n = node();
+    if (!n) return;
+    if (kind === 'gap') dragGap(e, n);
+    else if (kind === 'order') dragOrder(e, n);
+    else {
+      const to = {};
+      const S = book.spec;
+      drag(e, (dx, dy) => {
+        if (kind === 'move') {
+          to.x = r1(Math.min(S.width - 5, Math.max(5 - n.w, n.x + dx)));
+          to.y = r1(Math.min(S.height - 5, Math.max(0, n.y + dy)));
+        }
+        const min = n.kind === 'line' ? 0 : 5;
+        if (kind.includes('e') && kind !== 'move') to.w = r1(Math.max(min, n.w + dx));
+        if (kind.includes('s')) to.h = r1(Math.max(min, n.h + dy));
+        if (n.kind === 'image' && kind === 'se') to.h = r1(to.w * n.h / n.w); // 비율 유지
+        const live = SH.querySelector(`[data-id="${n.id}"]`);
+        for (const [k, css] of [['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', n.kind === 'text' ? 'minHeight' : 'height']]) if (k in to) live.style[css] = to[k] + 'mm';
+        markSel();
+      }, () => change(() => Object.assign(node(), to)));
+    }
+  });
+
+  // 자동 간격을 지금 보이는 간격 그대로 직접 조절 방식으로 바꾼다
+  function freezeGaps() {
+    const p = page();
+    if (!p.auto) return;
+    const cols = cache.get(cur).el.querySelectorAll('.pg-col');
+    cols.forEach((col, c) => [...col.children].forEach((e, i) => {
+      const b = findNode(e.dataset.id);
+      b.space = Math.floor((parseFloat(e.style.marginBottom) / MM - window.Render.baseGap(b, book.spec)) * 10) / 10;
+      if (c && !i) b.brk = true;
+    }));
+    p.auto = false;
+  }
+  function dragGap(e, n) {
+    const el = SH.querySelector(`[data-id="${n.id}"]`);
+    const g0 = parseFloat(el.style.marginBottom) / MM;
+    let g = g0;
+    drag(e, (dx, dy) => { g = Math.max(0, g0 + dy); el.style.marginBottom = g + 'mm'; markSel(); }, () => change(() => {
+      freezeGaps();
+      node().space = r1(Math.min(280, g - window.Render.baseGap(node(), book.spec)));
+    }));
+  }
+  function dragOrder(e, n) {
+    let to = null;
+    drag(e, (dx, dy, ev) => {
+      const els = [...SH.querySelectorAll('.blk')].filter((x) => x.dataset.id !== n.id);
+      const S = SH.getBoundingClientRect();
+      let best = null;
+      for (const x of els) {
+        const r = x.getBoundingClientRect();
+        const far = ev.clientX < r.left - 30 || ev.clientX > r.right + 30 ? 5000 : 0;
+        for (const after of [false, true]) {
+          const y = after ? r.bottom : r.top, d = Math.abs(ev.clientY - y) + far;
+          if (!best || d < best.d) best = { d, y, r, id: x.dataset.id, after };
+        }
+      }
+      to = best;
+      $('over').querySelector('.drop')?.remove();
+      if (!best) return;
+      const l = h('div', 'drop');
+      l.style.cssText = `left:${best.r.left - S.left}px;width:${best.r.width}px;top:${best.y - S.top + (best.after ? 3 : -6)}px`;
+      $('over').append(l);
+    }, () => {
+      if (!to) return;
+      change(() => {
+        const L = page().blocks;
+        const [b] = L.splice(L.findIndex((x) => x.id === n.id), 1);
+        L.splice(L.findIndex((x) => x.id === to.id) + (to.after ? 1 : 0), 0, b);
+      });
+    });
+  }
+
+  $('tools').addEventListener('click', (e) => {
+    const { add, obj } = e.target.dataset;
+    if (add) addBlock(add);
+    if (obj) addObject(obj);
+  });
+  $('pic').addEventListener('click', () => $('picfile').click());
+  $('picfile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) addImage(f, null); });
+  const setZoom = (d) => { zoom = Math.min(3, Math.max(0.3, Math.round((+SH.dataset.z + d) * 10) / 10)); drawSheet(); };
   $('zoom-in').addEventListener('click', () => setZoom(0.1));
   $('zoom-out').addEventListener('click', () => setZoom(-0.1));
   $('zoom-fit').addEventListener('click', () => { zoom = 0; drawSheet(); });
   window.addEventListener('resize', () => { if (!zoom) drawSheet(); });
 
+  /* 선택한 블록이나 개체를 통째로 복사 / 붙여넣기 */
+  const MIME = 'application/x-mathmaker';
+  const free = (e) => !$('dlg').open && !$('eqdlg').open && !e.target.closest?.('input, textarea, select, .ed, #side, #menu');
+  const copyNode = (e) => {
+    if (!free(e) || !node() || !getSelection().isCollapsed) return false;
+    e.preventDefault();
+    const n = node();
+    e.clipboardData.setData(MIME, JSON.stringify({ n, im: n.img ? book.images[n.img] : null }));
+    return true;
+  };
+  document.addEventListener('copy', copyNode);
+  document.addEventListener('cut', (e) => { if (copyNode(e)) removeNode(); });
   document.addEventListener('paste', (e) => {
     const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
-    if (f && block()?.type === 'problem') { e.preventDefault(); addImage(f, sel); }
+    if (f && !$('dlg').open && !$('eqdlg').open) {
+      e.preventDefault();
+      addImage(f, node()?.type === 'problem' ? sel : null);
+      return;
+    }
+    const raw = free(e) && e.clipboardData.getData(MIME);
+    if (!raw) return;
+    e.preventDefault();
+    let v;
+    try {
+      const { n, im } = JSON.parse(raw);
+      // 파일을 열 때와 같은 검사를 거친다
+      const p = normalize({ images: im ? { [n.img]: im } : {}, pages: [n.type === 'object' ? { objects: [n] } : { blocks: [n] }] });
+      v = { n: p.pages[0].objects[0] || p.pages[0].blocks[0], images: p.images };
+    } catch (err) { return; }
+    if (!v.n) return;
+    change(() => { Object.assign(book.images, v.images); insertCopy(v.n); });
   });
+
   document.addEventListener('keydown', (e) => {
-    if ($('dlg').open) return;
+    if ($('dlg').open || $('eqdlg').open || e.isComposing) return;
     const k = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
+      const f = e.target.closest?.('.ed') && { b: 'bold', i: 'italic', u: 'underline' }[k];
       if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
       else if (k === 'y') { e.preventDefault(); redo(); }
       else if (k === 's') { e.preventDefault(); saveFile(); }
+      else if (k === 'm') { e.preventDefault(); editMath(); }
+      else if (f) { e.preventDefault(); format(f); }
       return;
     }
-    if (e.target.closest('input, textarea, select, #side, #menu')) return;
-    if (k === 'delete' && sel) removeBlock();
+    if (e.target.closest('input, textarea, select, .ed, #side, #menu')) return;
+    const n = node();
+    if ((k === 'delete' || k === 'backspace') && n) { e.preventDefault(); removeNode(); }
     if (k === 'escape') select(null);
+    const a = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+    if (a && n?.type === 'object') {
+      e.preventDefault();
+      const s = e.shiftKey ? 5 : 1;
+      change(() => { n.x = r1(n.x + a[0] * s); n.y = r1(n.y + a[1] * s); }, n.id + 'nudge');
+    }
   });
 
   /* ---------- 저장 ---------- */
@@ -556,7 +1054,7 @@
   db.catch(() => {});
   // 실행 취소용으로 남겨 둔, 더는 쓰지 않는 그림은 저장에서 뺀다
   function exportBook() {
-    const used = new Set(book.pages.flatMap((p) => p.blocks.map((b) => b.img)));
+    const used = new Set(book.pages.flatMap((p) => [...p.blocks, ...p.objects].map((b) => b.img)));
     return { ...book, images: Object.fromEntries(Object.entries(book.images).filter(([id]) => used.has(id))) };
   }
   let timer = 0;
@@ -663,7 +1161,7 @@
 
   /* ---------- 시작 ---------- */
   // 글꼴이 늦게 도착하면 글 높이가 달라지므로 다시 조판
-  document.fonts.addEventListener('loadingdone', () => { cache.clear(); refresh(false); });
+  document.fonts.addEventListener('loadingdone', () => { cache.clear(); refresh(false, !!SH.firstChild); });
   (async () => {
     let note = '';
     try {

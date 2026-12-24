@@ -25,32 +25,65 @@
       <button id="pdf" class="primary" title="Ctrl+P">PDF / 인쇄</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
     </header>
+    <div id="ribbon">
+      <div class="tools" id="fmt" role="toolbar" aria-label="글자와 문단 모양">
+        <select id="font" title="글꼴" aria-label="글꼴"></select>
+        <input id="size" type="number" min="4" max="100" step="0.5" title="글자 크기 (pt)" aria-label="글자 크기">
+        <button class="icon" data-cmd="bold" title="진하게 (Ctrl+B)" aria-label="진하게"><b>가</b></button>
+        <button class="icon" data-cmd="italic" title="기울임 (Ctrl+I)" aria-label="기울임"><i>가</i></button>
+        <button class="icon" data-cmd="underline" title="밑줄 (Ctrl+U)" aria-label="밑줄"><u>가</u></button>
+        <button class="icon" data-cmd="strikeThrough" title="취소선" aria-label="취소선"><s>가</s></button>
+        <label class="color" title="글자 색">글자 색<input id="color" type="color" value="#d92d20"></label>
+        <label class="color" title="형광펜">형광펜<input id="hilite" type="color" value="#fff3a3"></label>
+        <button data-cmd="removeFormat" title="글자 모양 지우기">서식 지우기</button>
+        <span class="sep"></span>
+        <button class="icon" data-align="justifyLeft" title="왼쪽 정렬" aria-label="왼쪽 정렬"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
+        <button class="icon" data-align="justifyCenter" title="가운데 정렬" aria-label="가운데 정렬"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M5.5 18h13"/></svg></button>
+        <button class="icon" data-align="justifyRight" title="오른쪽 정렬" aria-label="오른쪽 정렬"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M10 12h10M7 18h13"/></svg></button>
+        <button class="icon" data-align="justifyFull" title="양쪽 정렬" aria-label="양쪽 정렬"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      </div>
+      <div class="tools" id="tools" role="toolbar" aria-label="입력">
+        <button data-add="problem">+ 문제</button>
+        <button data-add="heading">+ 유형 제목</button>
+        <button data-add="group">+ 지시문</button>
+        <button data-add="concept">+ 개념 상자</button>
+        <button data-add="text">+ 본문</button>
+        <span class="sep"></span>
+        <button id="eq" title="Ctrl+M">수식</button>
+        <button id="pic">그림</button>
+        <button data-obj="text">글상자</button>
+        <button data-obj="table">표</button>
+        <button data-obj="line">선</button>
+        <button data-obj="rect">사각형</button>
+        <button data-obj="ellipse">타원</button>
+        <input id="picfile" type="file" accept="image/*" hidden>
+      </div>
+    </div>
     <nav id="side" aria-label="페이지 목록">
       <div id="thumbs"></div>
       <button id="add"><span>+</span>내지 추가</button>
     </nav>
     <main id="stage">
-      <div id="tools">
-        <button data-add="problem">+ 문제</button>
-        <button data-add="heading">+ 유형 제목</button>
-        <button data-add="group">+ 지시문</button>
-        <button data-add="concept">+ 개념 상자</button>
-        <span class="gap"></span>
-        <button id="zoom-out" aria-label="축소">−</button>
-        <span id="zoom"></span>
-        <button id="zoom-in" aria-label="확대">+</button>
-        <button id="zoom-fit">폭 맞춤</button>
-      </div>
       <div id="warn" role="alert" hidden><span></span><button id="spill">새 페이지로 넘기기</button></div>
       <div id="canvas"><div id="sheet"></div></div>
     </main>
-    <aside id="panel" aria-label="편집"></aside>
+    <aside id="panel" aria-label="속성"></aside>
+    <footer id="foot">
+      <span id="where"></span>
+      <span class="gap"></span>
+      <button id="zoom-out" aria-label="축소">−</button>
+      <span id="zoom"></span>
+      <button id="zoom-in" aria-label="확대">+</button>
+      <button id="zoom-fit">폭 맞춤</button>
+    </footer>
   </div>
   <div id="menu" role="menu" hidden></div>
   <dialog id="dlg"></dialog>
+  <dialog id="eqdlg" aria-label="수식 편집기"></dialog>
   <div id="measure" aria-hidden="true"></div>
   <div id="print"></div>
   <script src="vendor/katex/katex.min.js"></script>
+  <script src="js/rich.js"></script>
   <script src="js/model.js"></script>
   <script src="js/render.js"></script>
   <script src="js/app.js"></script>

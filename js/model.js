@@ -37,24 +37,32 @@
 
   const newProblem = (o) => Object.assign({
     id: uid(), type: 'problem', text: '', box: '', choices: null,
-    tag: '', level: '', img: '', imgWidth: 60, space: 0,
+    tag: '', level: '', img: '', imgWidth: 60, showBox: false, space: 0, brk: false,
   }, o);
-  const newHeading = (o) => Object.assign({ id: uid(), type: 'heading', label: '유형 01', title: '', tip: '' }, o);
-  const newGroup = (o) => Object.assign({ id: uid(), type: 'group', text: '' }, o);
-  const newConcept = (o) => Object.assign({ id: uid(), type: 'concept', title: '', text: '' }, o);
-  const MAKERS = { problem: newProblem, heading: newHeading, group: newGroup, concept: newConcept };
+  const newHeading = (o) => Object.assign({ id: uid(), type: 'heading', label: '유형 01', title: '', tip: '', showTip: true, space: 0, brk: false }, o);
+  const newGroup = (o) => Object.assign({ id: uid(), type: 'group', text: '', space: 0, brk: false }, o);
+  const newConcept = (o) => Object.assign({ id: uid(), type: 'concept', title: '', text: '', space: 0, brk: false }, o);
+  const newText = (o) => Object.assign({ id: uid(), type: 'text', text: '', space: 0, brk: false }, o);
+
+  // 지면 위에 자유롭게 놓는 개체. 위치와 크기는 mm
+  const OBJECTS = { text: '글상자', table: '표', image: '그림', rect: '사각형', ellipse: '타원', line: '선' };
+  const newObject = (kind, o) => Object.assign({
+    id: uid(), type: 'object', kind, x: 60, y: 100, w: 60, h: 25,
+    text: '', img: '', cells: null, stroke: '#333333', line: 0.3, fill: '', flip: false,
+  }, kind === 'table' ? { cells: [['', '', ''], ['', '', '']], w: 70, h: 16 } : null, kind === 'line' ? { h: 0 } : null, kind === 'image' ? { stroke: '' } : null, o);
+  const MAKERS = { problem: newProblem, heading: newHeading, group: newGroup, concept: newConcept, text: newText };
 
   function nextTypeLabel(book) {
     let max = 0;
     for (const p of book.pages) for (const b of p.blocks) {
-      const m = b.type === 'heading' && /^유형\s*(\d+)/.exec(b.label);
+      const m = b.type === 'heading' && /^유형\s*(\d+)/.exec(window.Rich.plain(b.label));
       if (m) max = Math.max(max, +m[1]);
     }
     return '유형 ' + String(max + 1).padStart(2, '0');
   }
 
   function newPage(stage, chapter, book) {
-    const page = { id: uid(), stage, chapter: chapter || '', perCol: STAGES[stage].perCol, blocks: [] };
+    const page = { id: uid(), stage, chapter: chapter || '', perCol: STAGES[stage].perCol, auto: true, blocks: [], objects: [] };
     const problems = (n) => Array.from({ length: n }, () => newProblem());
     if (stage === 'concept') page.blocks = [newConcept(), newConcept()];
     if (stage === 'A') page.blocks = [newGroup(), ...problems(8), newGroup(), ...problems(8)];
@@ -67,7 +75,7 @@
     const ch = '01 다항식의 연산';
     const book = { version: 2, title: '새 수학 문제집', startNo: 1, startPage: 1, spec: clone(DEFAULT_SPEC), images: {}, pages: [] };
     book.pages.push({
-      id: uid(), stage: 'B', chapter: ch, perCol: 4, blocks: [
+      id: uid(), stage: 'B', chapter: ch, perCol: 4, auto: true, objects: [], blocks: [
         newHeading({ label: '유형 01', title: '다항식의 덧셈과 뺄셈', tip: '괄호를 먼저 풀고 동류항끼리 모아서 계산한다.' }),
         newProblem({ tag: '대표문제', level: '하', text: '두 다항식 $A=2x^2-xy+3y^2$, $B=x^2+4xy-y^2$에 대하여 $A-2B$를 계산하시오.' }),
         newProblem({ level: '중', text: '두 다항식 $A$, $B$에 대하여 $A+B=3x^2+x-2$, $A-B=x^2-5x+4$일 때, 다항식 $A$의 상수항은?', choices: ['$-2$', '$-1$', '$0$', '$1$', '$2$'] }),
@@ -76,7 +84,7 @@
         newHeading({ label: '유형 02', title: '곱셈 공식의 변형', tip: '$a^2+b^2=(a+b)^2-2ab$를 이용한다.' }),
         newProblem({ tag: '대표문제', level: '중', text: '$a+b=5$, $ab=3$일 때, $\\frac{b}{a}+\\frac{a}{b}$의 값은?', choices: ['$\\frac{16}{3}$', '$\\frac{17}{3}$', '$6$', '$\\frac{19}{3}$', '$\\frac{20}{3}$'] }),
         newProblem({ level: '중', text: '$x-\\frac{1}{x}=4$일 때, $x^2+\\frac{1}{x^2}$의 값을 구하시오.' }),
-        newProblem({ level: '상', text: '두 실수 $a$, $b$에 대하여 옳은 것만을 보기에서 있는 대로 고른 것은?', box: 'ㄱ. $(a+b)^2-(a-b)^2=4ab$\nㄴ. $a^2+b^2\\ge 2ab$\nㄷ. $(a+b)^3=a^3+b^3$', choices: ['ㄱ', 'ㄷ', 'ㄱ, ㄴ', 'ㄴ, ㄷ', 'ㄱ, ㄴ, ㄷ'] }),
+        newProblem({ level: '상', showBox: true, text: '두 실수 $a$, $b$에 대하여 옳은 것만을 보기에서 있는 대로 고른 것은?', box: 'ㄱ. $(a+b)^2-(a-b)^2=4ab$\nㄴ. $a^2+b^2\\ge 2ab$\nㄷ. $(a+b)^3=a^3+b^3$', choices: ['ㄱ', 'ㄷ', 'ㄱ, ㄴ', 'ㄴ, ㄷ', 'ㄱ, ㄴ, ㄷ'] }),
       ],
     });
     return book;
@@ -99,13 +107,30 @@
       return {
         id: uid(), stage, chapter: str(p.chapter),
         perCol: Math.round(num(p.perCol, STAGES[stage].perCol, 1, 20)),
+        auto: p.auto !== false,
+        objects: (Array.isArray(p.objects) ? p.objects : []).filter((o) => o && Object.hasOwn(OBJECTS, o.kind)).map((o) => {
+          const n = newObject(o.kind);
+          n.x = num(o.x, n.x, -400, 600); n.y = num(o.y, n.y, -400, 800);
+          n.w = num(o.w, n.w, 0, 600); n.h = num(o.h, n.h, 0, 800);
+          n.line = num(o.line, n.line, 0, 5); n.flip = o.flip === true; n.text = str(o.text);
+          for (const k of ['stroke', 'fill']) if (o[k] === '' || /^#[0-9a-f]{6}$/i.test(o[k])) n[k] = o[k];
+          if (o.kind === 'image') n.img = Object.hasOwn(images, o.img) ? o.img : '';
+          if (o.kind === 'table' && Array.isArray(o.cells) && o.cells.length && Array.isArray(o.cells[0])) {
+            const cols = Math.min(20, Math.max(1, o.cells[0].length));
+            n.cells = o.cells.slice(0, 50).map((r) => Array.from({ length: cols }, (_, c) => str(r && r[c])));
+          }
+          return n;
+        }).filter((o) => o.kind !== 'image' || o.img),
         blocks: (Array.isArray(p.blocks) ? p.blocks : []).filter((b) => b && Object.hasOwn(MAKERS, b.type)).map((b) => {
           const base = MAKERS[b.type]();
           for (const k of Object.keys(base)) if (typeof base[k] === 'string' && k !== 'id' && k !== 'type') base[k] = str(b[k]);
+          base.space = num(b.space, 0, -20, 280);
+          base.brk = b.brk === true;
+          if (b.type === 'heading') base.showTip = b.showTip === true || !!base.tip.trim();
           if (b.type === 'problem') {
+            base.showBox = b.showBox === true || !!base.box.trim();
             base.choices = Array.isArray(b.choices) ? Array.from({ length: 5 }, (_, i) => str(b.choices[i])) : null;
             base.imgWidth = num(b.imgWidth, 60, 10, 100);
-            base.space = num(b.space, 0, 0, 200);
             if (!Object.hasOwn(images, base.img)) base.img = '';
           }
           return base;
@@ -121,5 +146,5 @@
     };
   }
 
-  window.Model = { STAGES, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, uid, clone, newPage, nextTypeLabel, sampleBook, normalize };
+  window.Model = { STAGES, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, OBJECTS, newObject, uid, clone, newPage, nextTypeLabel, sampleBook, normalize };
 })();

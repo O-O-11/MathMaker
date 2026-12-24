@@ -1,0 +1,233 @@
+/* 서식 있는 글: 저장용 문자열 <-> 화면 DOM
+   $수식$  $$별도 줄 수식$$  **굵게**(예전 파일)
+   ⟦b1;c#ff0000⟧글자 모양⟦/⟧   줄 맨 앞의 ⟦=c⟧ 는 문단 정렬(l c r j) */
+(function () {
+  'use strict';
+  const FONTS = {
+    serif: { name: '본문 명조', css: "'Noto Serif KR Variable', 'Batang', serif" },
+    gothic: { name: '맑은 고딕', css: "'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif" },
+    batang: { name: '바탕', css: "'Batang', 'AppleMyungjo', serif" },
+    dotum: { name: '돋움', css: "'Dotum', 'Apple SD Gothic Neo', sans-serif" },
+    gungsuh: { name: '궁서', css: "'Gungsuh', 'GungSeo', serif" },
+  };
+  const firstFamily = (css) => css.split(',')[0].replace(/["']/g, '').trim();
+  const fontKey = (css) => Object.keys(FONTS).find((k) => firstFamily(FONTS[k].css).toLowerCase() === firstFamily(css).toLowerCase());
+  const ALIGN = { l: 'left', c: 'center', r: 'right', j: 'justify' };
+  const A = '\uE000', Z = '\uE001', ZW = '\u200B'; // 커서 시작/끝 표시, 폭 없는 공백
+  const TOKEN = /⟦=([lcrj])⟧|⟦([^⟦⟧]*)⟧|\$\$([^$⟦⟧]+)\$\$|\$([^$\n⟦⟧]+)\$|\*\*([^*\n⟦⟧]+)\*\*|\n/g;
+
+  // 서식 표시를 뺀 글자만
+  const plain = (s) => s.replace(/⟦[^⟦⟧]*⟧/g, '').replace(/[\uE000\uE001\u200B]/g, '');
+  const isEmpty = (s) => !plain(s).trim();
+
+  function mathEl(tex, display) {
+    const s = document.createElement('span');
+    s.className = display ? 'math math-display' : 'math';
+    s.contentEditable = 'false';
+    s.dataset.tex = tex;
+    s.title = '두 번 클릭해 수식 고치기';
+    window.katex.render(display ? tex : '\\displaystyle ' + tex, s, { displayMode: !!display, throwOnError: false, errorColor: '#d32f2f' });
+    return s;
+  }
+
+  function styled(attrs) {
+    const e = document.createElement('span');
+    for (const a of attrs.split(';')) {
+      const v = a.slice(1);
+      if (a[0] === 'b' && /^[01]$/.test(v)) e.style.fontWeight = v === '1' ? '700' : '400';
+      else if (a[0] === 'i' && v === '1') e.style.fontStyle = 'italic';
+      else if (a === 'u1') e.style.textDecorationLine = (e.style.textDecorationLine + ' underline').trim();
+      else if (a === 's1') e.style.textDecorationLine = (e.style.textDecorationLine + ' line-through').trim();
+      else if (a[0] === 'c' && /^#[0-9a-f]{6}$/i.test(v)) e.style.color = v;
+      else if (a[0] === 'h' && /^#[0-9a-f]{6}$/i.test(v)) e.style.backgroundColor = v;
+      else if (a[0] === 'z' && +v >= 4 && +v <= 100) e.style.fontSize = +v + 'pt';
+      else if (a[0] === 'f' && Object.hasOwn(FONTS, v)) e.style.fontFamily = FONTS[v].css;
+    }
+    return e;
+  }
+
+  /* 사용자의 글은 항상 텍스트 노드로만 넣는다 */
+  function fill(root, src) {
+    const paras = [];
+    let p, into;
+    let attrs = '';
+    const open = () => {
+      p = document.createElement('div');
+      p.className = 'p';
+      paras.push(p);
+      into = p;
+      if (attrs) p.append(into = styled(attrs));
+    };
+    const text = (t) => { if (t) into.append(t); };
+    open();
+    let last = 0, m;
+    TOKEN.lastIndex = 0;
+    while ((m = TOKEN.exec(src))) {
+      text(src.slice(last, m.index));
+      last = TOKEN.lastIndex;
+      if (m[0] === '\n') open();
+      else if (m[1]) p.style.textAlign = ALIGN[m[1]];
+      else if (m[2] != null) {
+        attrs = m[2] === '/' ? '' : m[2];
+        into = p;
+        if (attrs) p.append(into = styled(attrs));
+      } else if (m[5] != null) { const b = styled('b1'); b.append(m[5]); into.append(b); }
+      else into.append(mathEl(m[3] != null ? m[3].replace(/\n/g, ' ') : m[4], m[3] != null));
+    }
+    text(src.slice(last));
+    for (const q of paras) {
+      for (const s of [...q.children]) if (s.tagName === 'SPAN' && !s.childNodes.length) s.remove();
+      if (!q.childNodes.length) q.append(document.createElement('br'));
+      else {
+        // 수식이 문단 끝에 있어도 앞뒤에 커서를 둘 수 있게
+        const ms = q.querySelectorAll('.math');
+        if (ms.length) {
+          if (!q.firstChild.textContent || q.firstChild.contains(ms[0])) q.prepend(ZW);
+          if (q.lastChild.contains(ms[ms.length - 1])) q.append(ZW);
+        }
+      }
+    }
+    root.replaceChildren(...paras);
+    root.classList.toggle('placeholder', isEmpty(src));
+    return root;
+  }
+
+  const hex = (c) => {
+    if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+    const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(c);
+    if (!m || m[4] === '0') return '';
+    return '#' + [m[1], m[2], m[3]].map((n) => (+n).toString(16).padStart(2, '0')).join('');
+  };
+
+  function inherit(st, e) {
+    const o = { ...st }, s = e.style, t = e.tagName;
+    if (t === 'B' || t === 'STRONG') o.b = '1';
+    if (t === 'I' || t === 'EM') o.i = '1';
+    if (t === 'U') o.u = '1';
+    if (t === 'S' || t === 'STRIKE' || t === 'DEL') o.s = '1';
+    if (s.fontWeight) o.b = s.fontWeight === 'bold' || +s.fontWeight >= 600 ? '1' : '0';
+    if (s.fontStyle) o.i = s.fontStyle === 'italic' ? '1' : '';
+    const d = s.textDecorationLine || s.textDecoration || '';
+    if (d.includes('underline')) o.u = '1';
+    if (d.includes('line-through')) o.s = '1';
+    const c = s.color || (t === 'FONT' && e.getAttribute('color')) || '';
+    if (c) o.c = hex(c);
+    if (s.backgroundColor) o.h = hex(s.backgroundColor);
+    const f = s.fontFamily || (t === 'FONT' && e.getAttribute('face')) || '';
+    if (f && fontKey(f)) o.f = fontKey(f);
+    const z = /^([\d.]+)(pt|px)$/.exec(s.fontSize);
+    if (z) o.z = String(Math.round(+z[1] * (z[2] === 'px' ? 0.75 : 1) * 10) / 10);
+    return o;
+  }
+
+  /* DOM → 문자열. range를 주면 커서 위치에 표시 문자를 끼워 넣는다 */
+  function read(root, range) {
+    const lines = [];
+    let line, pending = false;
+    const newLine = (align) => { line = { align: align || '', runs: [] }; lines.push(line); pending = false; };
+    newLine();
+    const emit = (t, st, mark) => {
+      if (!t) return;
+      if (pending && !mark) newLine();
+      const key = 'biuschzf'.split('').filter((k) => st[k]).map((k) => k + st[k]).join(';');
+      const l = line.runs[line.runs.length - 1];
+      if (l && (l.key === key || mark)) l.t += t;
+      else line.runs.push({ key: mark ? '' : key, t });
+    };
+    const marks = (node, off, st) => {
+      if (!range) return;
+      if (range.startContainer === node && range.startOffset === off) emit(A, st, true);
+      if (!range.collapsed && range.endContainer === node && range.endOffset === off) emit(Z, st, true);
+    };
+    const clean = (t) => t.replace(/[⟦⟧\u200B\uE000\uE001]/g, '').replace(/\u00a0/g, ' ').replace(/\r?\n/g, ' ');
+    const walk = (node, st) => {
+      if (node.nodeType === 3) {
+        const t = node.data;
+        const cuts = range ? [range.startContainer === node && range.startOffset, !range.collapsed && range.endContainer === node && range.endOffset] : [];
+        let at = 0;
+        cuts.forEach((c, i) => {
+          if (c === false || c == null) return;
+          emit(clean(t.slice(at, c)), st);
+          if (pending) newLine();
+          emit(i ? Z : A, st, true);
+          at = c;
+        });
+        emit(clean(t.slice(at)), st);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node.classList.contains('math')) {
+        const d = node.classList.contains('math-display') ? '$$' : '$';
+        emit(d + node.dataset.tex + d, st);
+        return;
+      }
+      if (node.tagName === 'BR') {
+        let n = node;
+        while (n !== root && !n.nextSibling && !/^(DIV|P)$/.test(n.parentNode.tagName)) n = n.parentNode;
+        if (n !== root && n.nextSibling && n.nextSibling.nodeName !== 'DIV') { if (pending) newLine(); newLine(); }
+        return;
+      }
+      const isBlock = node !== root && /^(DIV|P|LI|H\d)$/.test(node.tagName);
+      if (isBlock) {
+        if (pending || line.runs.length) newLine();
+        const a = Object.keys(ALIGN).find((k) => ALIGN[k] === node.style.textAlign);
+        if (a) line.align = a;
+      }
+      const s2 = node === root ? st : inherit(st, node);
+      [...node.childNodes].forEach((c, i) => { marks(node, i, s2); walk(c, s2); });
+      marks(node, node.childNodes.length, s2);
+      if (isBlock) pending = true;
+    };
+    walk(root, {});
+    return lines.map((l) => (l.align ? `⟦=${l.align}⟧` : '') + l.runs.map((r) => (r.key ? `⟦${r.key}⟧${r.t}⟦/⟧` : r.t)).join('')).join('\n');
+  }
+
+  // 범위의 끝이 수식 내부에 걸리면 수식 바깥으로 옮긴다
+  function outside(range) {
+    const r = range.cloneRange();
+    const math = (n) => (n.nodeType === 1 ? n : n.parentElement)?.closest('.math');
+    const a = math(range.startContainer), z = math(range.endContainer);
+    if (range.collapsed) { if (a) { r.setStartAfter(a); r.collapse(true); } return r; }
+    if (a) r.setStartBefore(a);
+    if (z) r.setEndAfter(z);
+    return r;
+  }
+
+  /* 표시 문자를 찾아 지우고 그 자리에 커서/선택을 되돌린다 */
+  function restore(root, back) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const found = {};
+    let n;
+    const nodes = [];
+    while ((n = w.nextNode())) nodes.push(n);
+    for (const t of nodes) {
+      for (;;) {
+        const i = t.data.search(/[\uE000\uE001]/);
+        if (i < 0) break;
+        found[t.data[i]] = [t, i];
+        t.deleteData(i, 1);
+      }
+    }
+    const r = document.createRange();
+    if (!found[A]) { r.selectNodeContents(root); r.collapse(false); }
+    else {
+      const p = found[A][0].parentNode.closest('.p');
+      if (p && !p.textContent && !p.querySelector('br')) p.append(document.createElement('br'));
+      r.setStart(...found[A]);
+      if (found[Z]) r.setEnd(...found[Z]); else r.collapse(true);
+    }
+    root.focus({ preventScroll: true });
+    const s = getSelection();
+    s.removeAllRanges();
+    if (back) s.setBaseAndExtent(r.endContainer, r.endOffset, r.startContainer, r.startOffset);
+    else s.addRange(r);
+  }
+
+  // 직접 친 $…$ 처럼 아직 수식으로 바뀌지 않은 부분이 있는가
+  function needsFill(root, src) {
+    const n = (src.match(TOKEN) || []).filter((t) => t[0] === '$' || t[0] === '*').length;
+    return n !== root.querySelectorAll('.math').length;
+  }
+
+  window.Rich = { FONTS, firstFamily, fontKey, plain, isEmpty, mathEl, fill, read, outside, restore, needsFill };
+})();
