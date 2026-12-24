@@ -65,7 +65,7 @@
 
   function sampleBook() {
     const ch = '01 다항식의 연산';
-    const book = { version: 1, title: '새 수학 문제집', startNo: 1, startPage: 2, spec: clone(DEFAULT_SPEC), images: {}, pages: [] };
+    const book = { version: 2, title: '새 수학 문제집', startNo: 1, startPage: 1, spec: clone(DEFAULT_SPEC), images: {}, pages: [] };
     book.pages.push({
       id: uid(), stage: 'B', chapter: ch, perCol: 4, blocks: [
         newHeading({ label: '유형 01', title: '다항식의 덧셈과 뺄셈', tip: '괄호를 먼저 풀고 동류항끼리 모아서 계산한다.' }),
@@ -112,9 +112,11 @@
         }),
       };
     });
+    // 버전 1은 시작 쪽 기본값이 2였다. 그 값이 그대로 저장된 문제집은 1쪽으로 바로잡는다
+    const startPage = raw.version === 1 && raw.startPage === 2 ? 1 : raw.startPage;
     return {
-      version: 1, title: str(raw.title) || '새 수학 문제집',
-      startNo: Math.round(num(raw.startNo, 1, 1, 9999)), startPage: Math.round(num(raw.startPage, 2, 1, 9999)),
+      version: 2, title: str(raw.title) || '새 수학 문제집',
+      startNo: Math.round(num(raw.startNo, 1, 1, 9999)), startPage: Math.round(num(startPage, 1, 1, 9999)),
       spec, images, pages: pages.length ? pages : [newPage('B')],
     };
   }
