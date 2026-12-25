@@ -8,30 +8,76 @@
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <link rel="stylesheet" href="vendor/noto-serif-kr/index.css">
   <!-- 고쳐 올릴 때마다 ?v= 와 화면의 버전을 함께 올린다. 브라우저가 예전 파일을 다시 쓰지 않게 한다 -->
-  <link rel="stylesheet" href="css/app.css?v=1225.2">
-  <link rel="stylesheet" href="css/page.css?v=1225.2">
+  <link rel="stylesheet" href="css/app.css?v=1225.3">
+  <link rel="stylesheet" href="css/page.css?v=1225.3">
 </head>
 <body>
   <div id="app">
     <header id="bar">
-      <strong>MathMaker</strong><small class="ver" title="지금 열린 버전">v1225.2</small>
-      <input id="title" aria-label="문제집 제목">
+      <strong>MathMaker</strong><small class="ver" title="지금 열린 버전">v1225.3</small>
+      <div id="tabs" role="tablist" aria-label="도구 모음">
+        <button role="tab" id="tab-file" aria-controls="r-file">파일</button>
+        <button role="tab" id="tab-edit" aria-controls="r-edit">편집</button>
+        <button role="tab" id="tab-insert" aria-controls="r-insert">입력</button>
+        <button role="tab" id="tab-page" aria-controls="r-page">쪽</button>
+      </div>
       <span id="status" role="status"></span>
-      <button id="undo" class="icon" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-      <button id="redo" class="icon" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
-      <button id="install" title="앱 창에서는 Ctrl+N,M이 한글처럼 작동합니다" hidden>앱으로 설치</button>
-      <button id="new">새로 만들기</button>
-      <button id="open">열기</button>
-      <button id="save" title="Ctrl+S">파일로 저장</button>
-      <button id="theme" title="지면과 편집기 화면의 색" aria-haspopup="menu"><i></i>테마 색</button>
-      <button id="settings">규격 설정</button>
-      <button id="pdf" class="primary" title="Ctrl+P">PDF / 인쇄</button>
-      <input id="file" type="file" accept=".json,application/json" hidden>
+      <input id="title" aria-label="문제집 제목" title="문제집 제목">
     </header>
     <div id="ribbon">
+      <div class="rib" id="r-file" role="tabpanel" aria-labelledby="tab-file">
+        <div class="grp">
+          <button class="big" data-ic="new" id="new">새로 만들기</button>
+          <button class="big" data-ic="open" id="open">열기</button>
+          <button class="big" data-ic="save" id="save" title="Ctrl+S">파일로 저장</button>
+        </div>
+        <div class="grp">
+          <button class="big" data-ic="print" id="pdf" title="Ctrl+P">PDF / 인쇄</button>
+        </div>
+        <div class="grp" id="install" hidden>
+          <button class="big" data-ic="install" title="앱 창에서는 Ctrl+N,M이 한글처럼 작동합니다">앱으로 설치</button>
+        </div>
+        <input id="file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <div class="rib" id="r-edit" role="tabpanel" aria-labelledby="tab-edit"></div>
+      <div class="rib" id="r-insert" role="tabpanel" aria-labelledby="tab-insert">
+        <div class="grp">
+          <button class="big" data-ic="problem" data-add="problem">문제</button>
+          <button class="big" data-ic="heading" data-add="heading">유형 제목</button>
+          <button class="big" data-ic="group" data-add="group">지시문</button>
+          <button class="big" data-ic="concept" data-add="concept">개념 상자</button>
+          <button class="big" data-ic="text" data-add="text">본문</button>
+        </div>
+        <div class="grp">
+          <button class="big" data-ic="eq" id="eq" title="Ctrl+N,M 또는 Ctrl+M">수식</button>
+          <button class="big" data-ic="image" id="pic">그림</button>
+          <button class="big" data-ic="box" data-obj="text">글상자</button>
+          <button class="big" data-ic="table" data-obj="table">표</button>
+        </div>
+        <div class="grp">
+          <button class="big" data-ic="line" data-obj="line">선</button>
+          <button class="big" data-ic="rect" data-obj="rect">사각형</button>
+          <button class="big" data-ic="ellipse" data-obj="ellipse">타원</button>
+        </div>
+        <input id="picfile" type="file" accept="image/*" hidden>
+      </div>
+      <div class="rib" id="r-page" role="tabpanel" aria-labelledby="tab-page">
+        <div id="pageset"></div>
+        <div class="grp">
+          <button class="big" data-ic="spec" id="settings" title="판형, 여백, 글자 크기, 시작 번호">규격 설정</button>
+          <button class="big" data-ic="theme" id="theme" title="지면과 편집기 화면의 색" aria-haspopup="menu">테마 색</button>
+        </div>
+      </div>
       <div class="tools" id="fmt" role="toolbar" aria-label="글자와 문단 모양">
+        <button class="icon" id="save2" data-ic="save" title="파일로 저장 (Ctrl+S)" aria-label="파일로 저장"></button>
+        <button class="icon" id="pdf2" data-ic="print" title="PDF / 인쇄 (Ctrl+P)" aria-label="PDF / 인쇄"></button>
+        <span class="sep"></span>
+        <button class="icon" id="undo" data-ic="undo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소"></button>
+        <button class="icon" id="redo" data-ic="redo" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행"></button>
+        <span class="sep"></span>
         <select id="font" title="글꼴" aria-label="글꼴"></select>
         <input id="size" type="number" min="4" max="100" step="0.5" title="글자 크기 (pt)" aria-label="글자 크기">
+        <span class="sep"></span>
         <button class="icon" data-cmd="bold" title="진하게 (Ctrl+B)" aria-label="진하게"><b>가</b></button>
         <button class="icon" data-cmd="italic" title="기울임 (Ctrl+I)" aria-label="기울임"><i>가</i></button>
         <button class="icon" data-cmd="underline" title="밑줄 (Ctrl+U)" aria-label="밑줄"><u>가</u></button>
@@ -40,26 +86,10 @@
         <label class="color" title="형광펜">형광펜<input id="hilite" type="color" value="#fff3a3"></label>
         <button data-cmd="removeFormat" title="글자 모양 지우기">서식 지우기</button>
         <span class="sep"></span>
-        <button class="icon" data-align="justifyLeft" title="왼쪽 정렬" aria-label="왼쪽 정렬"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
-        <button class="icon" data-align="justifyCenter" title="가운데 정렬" aria-label="가운데 정렬"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M5.5 18h13"/></svg></button>
-        <button class="icon" data-align="justifyRight" title="오른쪽 정렬" aria-label="오른쪽 정렬"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M10 12h10M7 18h13"/></svg></button>
-        <button class="icon" data-align="justifyFull" title="양쪽 정렬" aria-label="양쪽 정렬"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      </div>
-      <div class="tools" id="tools" role="toolbar" aria-label="입력">
-        <button data-add="problem">+ 문제</button>
-        <button data-add="heading">+ 유형 제목</button>
-        <button data-add="group">+ 지시문</button>
-        <button data-add="concept">+ 개념 상자</button>
-        <button data-add="text">+ 본문</button>
-        <span class="sep"></span>
-        <button id="eq" title="수식 (Ctrl+N,M 또는 Ctrl+M)">수식</button>
-        <button id="pic">그림</button>
-        <button data-obj="text">글상자</button>
-        <button data-obj="table">표</button>
-        <button data-obj="line">선</button>
-        <button data-obj="rect">사각형</button>
-        <button data-obj="ellipse">타원</button>
-        <input id="picfile" type="file" accept="image/*" hidden>
+        <button class="icon" data-align="justifyLeft" data-ic="left" title="왼쪽 정렬" aria-label="왼쪽 정렬"></button>
+        <button class="icon" data-align="justifyCenter" data-ic="center" title="가운데 정렬" aria-label="가운데 정렬"></button>
+        <button class="icon" data-align="justifyRight" data-ic="right" title="오른쪽 정렬" aria-label="오른쪽 정렬"></button>
+        <button class="icon" data-align="justifyFull" data-ic="full" title="양쪽 정렬" aria-label="양쪽 정렬"></button>
       </div>
     </div>
     <nav id="side" aria-label="페이지 목록">
@@ -70,7 +100,6 @@
       <div id="warn" role="alert" hidden><span></span><button id="spill">새 페이지로 넘기기</button></div>
       <div id="canvas"><div id="sheet"></div></div>
     </main>
-    <aside id="panel" aria-label="속성"></aside>
     <footer id="foot">
       <span id="where"></span>
       <span class="gap"></span>
@@ -86,11 +115,12 @@
   <div id="measure" aria-hidden="true"></div>
   <div id="print"></div>
   <script src="vendor/katex/katex.min.js"></script>
-  <script src="js/hwpeq.js?v=1225.2"></script>
-  <script src="js/rich.js?v=1225.2"></script>
-  <script src="js/model.js?v=1225.2"></script>
-  <script src="js/render.js?v=1225.2"></script>
-  <script src="js/eqedit.js?v=1225.2"></script>
-  <script src="js/app.js?v=1225.2"></script>
+  <script src="js/hwpeq.js?v=1225.3"></script>
+  <script src="js/rich.js?v=1225.3"></script>
+  <script src="js/model.js?v=1225.3"></script>
+  <script src="js/render.js?v=1225.3"></script>
+  <script src="js/eqedit.js?v=1225.3"></script>
+  <script src="js/icons.js?v=1225.3"></script>
+  <script src="js/app.js?v=1225.3"></script>
 </body>
 </html>

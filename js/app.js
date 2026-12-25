@@ -374,10 +374,11 @@
       commitEd(ed, !rangeIn(ed)?.collapsed);
     }
   }
-  $('ribbon').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  $('ribbon').addEventListener('mousedown', (e) => { if (e.target.closest('button') && !e.target.closest('#r-edit')) e.preventDefault(); });
   $('fmt').addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (b) format(b.dataset.cmd || b.dataset.align);
+    const c = b && (b.dataset.cmd || b.dataset.align);
+    if (c) format(c);
   });
   $('font').append(...Object.entries(Rich.FONTS).map(([k, f]) => new Option(f.name, k)));
   $('font').addEventListener('change', (e) => format('fontName', Rich.firstFamily(Rich.FONTS[e.target.value].css)));
@@ -445,7 +446,28 @@
     editMath(null, true);
   }, true);
 
-  /* ---------- 오른쪽 속성 패널 ---------- */
+  /* ---------- 도구 모음 탭 ---------- */
+  const TABS = [...$('tabs').children];
+  function openTab(name) {
+    for (const t of TABS) {
+      const on = t.id === 'tab-' + name;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      $(t.getAttribute('aria-controls')).hidden = !on;
+    }
+  }
+  $('tabs').addEventListener('mousedown', (e) => e.preventDefault()); // 글의 커서를 지킨다
+  $('tabs').addEventListener('click', (e) => { const t = e.target.closest('button'); if (t) openTab(t.id.slice(4)); });
+  $('tabs').addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = TABS[(TABS.indexOf(e.target) + d + TABS.length) % TABS.length];
+    openTab(t.id.slice(4)); t.focus();
+  });
+  openTab('insert');
+
+  /* ---------- 편집 탭과 쪽 탭의 설정 ---------- */
   function input(label, value, on, attrs) {
     const wrap = h('label', 'f');
     const a = attrs || {};
@@ -462,15 +484,24 @@
     b.addEventListener('click', fn);
     return b;
   };
-  const row = (...kids) => { const r = h('div', 'row'); r.append(...kids); return r; };
+  // 묶음. 작은 항목은 위아래 두 줄로, 큰 단추는 한 칸씩 놓인다
+  const group = (...kids) => { const r = h('div', 'grp'); r.append(...kids); return r; };
+  const big = (icon, text, fn, off, title) => {
+    const b = button(text, fn, 'big');
+    b.prepend(window.Icons.svg(icon));
+    b.disabled = !!off;
+    if (title) b.title = title;
+    return b;
+  };
   const clampNum = (v, lo, hi) => (v.trim() !== '' && Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : null);
 
-  function drawPanel() {
-    const P = $('panel');
-    const p = page(), b = node();
-    const top = P.dataset.sel === String(sel) ? P.scrollTop : 0;
-    P.dataset.sel = String(sel);
-    const s = h('section');
+  function drawPanel() { drawNodeTab(); drawPageTab(); }
+  function drawNodeTab() {
+    const P = $('r-edit'), p = page(), b = node();
+    if (!b) {
+      P.replaceChildren(h('p', 'hint', '지면에서 문제나 글상자, 표, 그림 등을 클릭하면 여기에 설정이 나타납니다.'));
+      return;
+    }
     const set = (k) => (v) => change(() => { node()[k] = v; }, b.id + k);
     const num = (label, k, lo, hi, step) => input(label, b[k], (v) => {
       const n = clampNum(v, lo, hi);
@@ -483,96 +514,101 @@
       l.append(c, label);
       return l;
     };
-    if (!b) {
-      s.append(h('h2', '', '편집'), h('p', 'hint', '지면의 글을 클릭하고 바로 입력하세요. 글상자, 표, 그림, 도형은 원하는 자리로 끌어다 놓을 수 있습니다.'));
-    } else if (b.type === 'object') {
-      s.append(h('h2', '', OBJECTS[b.kind]));
-      s.append(row(num('가로 위치 (mm)', 'x', -400, 600), num('세로 위치 (mm)', 'y', -400, 800)), row(num('너비 (mm)', 'w', 0, 600), num('높이 (mm)', 'h', 0, 800)));
+    const name = b.type === 'object' ? OBJECTS[b.kind] : { problem: '문제', heading: '유형 제목', group: '지시문', concept: '개념 상자', text: '본문' }[b.type];
+    const out = [group(h('span', 'what', name))];
+    const last = [big('copy', '복제', () => change(() => insertCopy(node()))), big('trash', '삭제', removeNode)];
+    if (b.type === 'object') {
+      out.push(group(num('가로 위치 (mm)', 'x', -400, 600), num('세로 위치 (mm)', 'y', -400, 800), num('너비 (mm)', 'w', 0, 600), num('높이 (mm)', 'h', 0, 800)));
       if (b.kind === 'table') {
         const cols = b.cells[0].length;
-        const act = (t, fn, off) => { const x = button(t, () => change(() => fn(node()))); x.disabled = !!off; return x; };
-        s.append(row(
+        const act = (t, fn, off) => { const x = button(t, () => change(() => fn(node()))); x.disabled = !!off; x.title = '맨 끝에서 늘고 줄어듭니다'; return x; };
+        out.push(group(
           act('줄 추가', (o) => { o.h = r1(o.h * (o.cells.length + 1) / o.cells.length); o.cells.push(Array(cols).fill('')); }, b.cells.length >= 50),
           act('줄 삭제', (o) => { o.h = r1(o.h * (o.cells.length - 1) / o.cells.length); o.cells.pop(); }, b.cells.length < 2),
           act('칸 추가', (o) => o.cells.forEach((r) => r.push('')), cols >= 20),
           act('칸 삭제', (o) => o.cells.forEach((r) => r.pop()), cols < 2),
-        ), h('p', 'hint', 'Tab으로 다음 칸으로 갑니다. 줄과 칸은 맨 끝에서 늘고 줄어듭니다.'));
+        ));
       }
       if (b.kind !== 'image') {
-        const line = [num('선 굵기 (mm)', 'line', 0, 5, 0.1)];
-        line.push(input('선 색', b.stroke || '#333333', set('stroke'), { type: 'color' }));
-        s.append(row(...line));
-        if (b.kind === 'line') s.append(check('반대 방향으로 기울이기', b.flip, (v) => { node().flip = v; }));
+        const look = group(num('선 굵기 (mm)', 'line', 0, 5, 0.1), input('선 색', b.stroke || '#333333', set('stroke'), { type: 'color' }));
+        if (b.kind === 'line') look.append(check('반대 방향으로 기울이기', b.flip, (v) => { node().flip = v; }));
         else {
-          s.append(check('배경 채우기', !!b.fill, (v) => { node().fill = v ? '#e8f5ec' : ''; }));
-          if (b.fill) s.append(input('배경 색', b.fill, set('fill'), { type: 'color' }));
+          look.append(check('배경 채우기', !!b.fill, (v) => { node().fill = v ? '#e8f5ec' : ''; }));
+          if (b.fill) look.append(input('배경 색', b.fill, set('fill'), { type: 'color' }));
         }
+        out.push(look);
       }
-      const order = (t, end) => button(t, () => change(() => {
+      const order = (icon, t, end) => big(icon, t, () => change(() => {
         const L = page().objects, i = L.findIndex((o) => o.id === sel);
         const [o] = L.splice(i, 1);
         if (end) L.push(o); else L.unshift(o);
       }));
-      s.append(row(order('맨 앞으로', true), order('맨 뒤로', false)), h('p'));
+      out.push(group(order('front', '맨 앞으로', true), order('back', '맨 뒤로', false)));
     } else {
-      s.append(h('h2', '', { problem: '문제', heading: '유형 제목', group: '지시문', concept: '개념 상자', text: '본문' }[b.type]));
-      if (b.type === 'heading') s.append(check('핵심 설명', b.showTip, (v) => { node().showTip = v; if (!v) node().tip = ''; }));
-      if (b.type === 'group') s.append(h('p', 'hint', '문제 번호 범위는 자동으로 붙습니다.'));
+      if (b.type === 'heading') out.push(group(check('핵심 설명', b.showTip, (v) => { node().showTip = v; if (!v) node().tip = ''; })));
       if (b.type === 'problem') {
-        s.append(
+        out.push(group(
           check('객관식 (5지선다)', !!b.choices, (v) => {
             const t = node();
             if (!v) t.oldChoices = t.choices; // 다시 켜면 되살린다
             t.choices = v ? (t.oldChoices || ['', '', '', '', '']) : null;
           }),
           check('보기 상자', b.showBox, (v) => { node().showBox = v; if (!v) node().box = ''; }),
-          row(
-            input('표시', b.tag, set('tag'), { tag: 'select', options: [['', '없음'], ['대표문제', '대표문제'], ['중요', '중요'], ['서술형', '서술형']] }),
-            input('난이도', b.level, set('level'), { tag: 'select', options: [['', '없음'], ['하', '하'], ['중', '중'], ['상', '상']] }),
-          ),
-        );
+          input('표시', b.tag, set('tag'), { tag: 'select', options: [['', '없음'], ['대표문제', '대표문제'], ['중요', '중요'], ['서술형', '서술형']] }),
+          input('난이도', b.level, set('level'), { tag: 'select', options: [['', '없음'], ['하', '하'], ['중', '중'], ['상', '상']] }),
+        ));
         const pick = h('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true;
         pick.addEventListener('change', () => pick.files[0] && addImage(pick.files[0], b.id));
-        const imgs = row(button(b.img ? '문제 그림 바꾸기' : '문제 안에 그림', () => pick.click()));
-        if (b.img) imgs.append(button('빼기', () => change(() => { node().img = ''; })));
-        s.append(imgs, pick, h('p'));
-        if (b.img) s.append(input('그림 너비', b.imgWidth, (v) => change(() => { node().imgWidth = +v; }, b.id + 'iw'), { type: 'range', min: 10, max: 100 }));
+        const imgs = group(big('image', b.img ? '그림 바꾸기' : '문제 안에 그림', () => pick.click()));
+        if (b.img) imgs.append(
+          input('그림 너비', b.imgWidth, (v) => change(() => { node().imgWidth = +v; }, b.id + 'iw'), { type: 'range', min: 10, max: 100 }),
+          button('그림 빼기', () => change(() => { node().img = ''; })),
+        );
+        imgs.append(pick);
+        out.push(imgs);
       }
-      s.append(num('아래 간격 더하기 (mm)', 'space', -20, 280), check('이 블록부터 다음 단', b.brk, (v) => { node().brk = v; }));
+      const gap = num('아래 간격 더하기 (mm)', 'space', -20, 280);
+      gap.title = '지면에서 블록 아래의 색 막대를 끌어도 됩니다';
+      out.push(group(gap, check('이 블록부터 다음 단', b.brk, (v) => { node().brk = v; })));
       const i = p.blocks.indexOf(b);
-      const up = button('↑', () => moveBlock(-1)); up.disabled = i === 0; up.title = '위로';
-      const down = button('↓', () => moveBlock(1)); down.disabled = i === p.blocks.length - 1; down.title = '아래로';
-      s.append(row(up, down), h('p'));
+      last.unshift(big('up', '위로', () => moveBlock(-1), i === 0), big('down', '아래로', () => moveBlock(1), i === p.blocks.length - 1));
     }
-    if (b) s.append(row(button('복제', () => change(() => insertCopy(node()))), button('삭제', removeNode, 'danger')));
-
-    const g = h('section');
-    g.append(h('h2', '', `페이지 설정 (${book.startPage + pageIndex()}쪽)`));
-    g.append(input('단원명', p.chapter, (v) => change(() => { page().chapter = v; }, p.id + 'ch'), { placeholder: '예) 01 다항식의 연산' }));
-    g.append(input('단계', p.stage, (v) => change(() => { const q = page(); q.stage = v; q.perCol = STAGES[v].perCol; }), { tag: 'select', options: Object.entries(STAGES).map(([k, v]) => [k, v.name]) }));
-    g.append(input('문제 간격', p.auto ? '1' : '', (v) => change(() => {
+    P.replaceChildren(...out, group(...last));
+  }
+  function drawPageTab() {
+    const p = page(), i = pageIndex(), n = book.pages.length;
+    const gap = input('문제 간격', p.auto ? '1' : '', (v) => change(() => {
       if (!v) { freezeGaps(); return; }
       page().auto = true;
       page().blocks.forEach((x) => { x.space = 0; x.brk = false; });
-    }), { tag: 'select', options: [['1', '자동으로 고르게'], ['', '직접 조절']] }));
-    if (p.auto) g.append(input('단당 문제 수', p.perCol, (v) => {
-      const n = clampNum(v, 1, 20);
-      if (n !== null) change(() => { page().perCol = Math.round(n); }, p.id + 'pc');
+    }), { tag: 'select', options: [['1', '자동으로 고르게'], ['', '직접 조절']] });
+    gap.title = p.auto ? '블록 아래의 색 막대를 끌면 간격을 직접 조절할 수 있습니다' : '"자동으로 고르게"를 고르면 간격이 처음 상태로 맞춰집니다';
+    const set = group(
+      input('단원명', p.chapter, (v) => change(() => { page().chapter = v; }, p.id + 'ch'), { type: 'text', placeholder: '예) 01 다항식의 연산' }),
+      input('단계', p.stage, (v) => change(() => { const q = page(); q.stage = v; q.perCol = STAGES[v].perCol; }), { tag: 'select', options: Object.entries(STAGES).map(([k, v]) => [k, v.name]) }),
+      gap,
+    );
+    if (p.auto) set.append(input('단당 문제 수', p.perCol, (v) => {
+      const x = clampNum(v, 1, 20);
+      if (x !== null) change(() => { page().perCol = Math.round(x); }, p.id + 'pc');
     }, { type: 'number', min: 1, max: 20 }));
-    g.append(h('p', 'hint', p.auto ? '블록 아래의 색 막대를 끌면 간격을 직접 조절할 수 있습니다.' : '"자동으로 고르게"를 고르면 간격이 처음 상태로 맞춰집니다.'));
-    g.append(h('p', 'hint', '페이지 복제, 이동, 삭제는 왼쪽 미리보기에서 우클릭하세요.'));
-    P.replaceChildren(s, g);
-    P.scrollTop = top;
+    const add = big('addpage', '내지 추가', () => openMenu(add, pageIndex() + 1, true), false, '이 쪽 뒤에 추가');
+    $('pageset').replaceChildren(
+      group(h('span', 'what', `${book.startPage + i}쪽`)), set,
+      group(add, big('copy', '쪽 복제', duplicatePage), big('up', '위로', () => movePage(-1), i === 0), big('down', '아래로', () => movePage(1), i === n - 1), big('trash', '쪽 삭제', removePage, n < 2)),
+    );
   }
 
   /* ---------- 블록 / 개체 / 페이지 조작 ---------- */
   function select(id) {
     sel = id;
     lastKey = '';
+    if (node()?.type === 'object') openTab('edit');
     markSel();
     drawPanel();
   }
   function addBlock(type) {
+    activeEd()?.blur(); // 다시 그릴 때 커서가 원래 글로 돌아가지 않게
     change(() => {
       const b = MAKERS[type](type === 'heading' ? { label: nextTypeLabel(book) } : undefined);
       const list = page().blocks;
@@ -589,9 +625,11 @@
     return { x: book.spec.width / 2, y: y / z };
   }
   function addObject(kind, extra) {
+    activeEd()?.blur(); // 다시 그릴 때 커서가 원래 글로 돌아가지 않게
     const o = newObject(kind, extra), c = viewCenter();
     o.x = r1(c.x - o.w / 2); o.y = r1(Math.max(0, c.y - o.h / 2));
     change(() => { page().objects.push(o); sel = o.id; });
+    openTab('edit');
     if (o.kind === 'text' || o.kind === 'table') focusNode(o.id);
   }
   function insertCopy(n) {
@@ -730,7 +768,7 @@
 
   /* ---------- 내지 추가 메뉴 ---------- */
   let menuAt = 0, menuFrom = null;
-  function openMenu(anchor, at) {
+  function openMenu(anchor, at, below) {
     menuAt = at; menuFrom = anchor;
     const m = $('menu');
     m.replaceChildren(...Object.entries(STAGES).map(([k, s]) => {
@@ -741,7 +779,7 @@
     }));
     const r = anchor.getBoundingClientRect();
     m.classList.remove('ctx');
-    placeMenu(r.right + 8, r.top);
+    if (below) placeMenu(r.left, r.bottom + 6); else placeMenu(r.right + 8, r.top);
   }
   function placeMenu(x, y) {
     const m = $('menu');
@@ -1021,8 +1059,8 @@
     });
   }
 
-  $('tools').addEventListener('click', (e) => {
-    const { add, obj } = e.target.dataset;
+  $('r-insert').addEventListener('click', (e) => {
+    const { add, obj } = e.target.closest('button')?.dataset || {};
     if (add) addBlock(add);
     if (obj) addObject(obj);
   });
@@ -1140,7 +1178,7 @@
   $('title').addEventListener('input', (e) => change(() => { book.title = e.target.value; }, 'title'));
   $('undo').addEventListener('click', undo);
   $('redo').addEventListener('click', redo);
-  $('save').addEventListener('click', saveFile);
+  for (const id of ['save', 'save2']) $(id).addEventListener('click', saveFile);
   $('open').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', async (e) => {
     const f = e.target.files[0];
@@ -1196,6 +1234,7 @@
   }
   window.addEventListener('beforeprint', preparePrint);
   window.addEventListener('afterprint', () => $('print').replaceChildren());
+  $('pdf2').addEventListener('click', () => $('pdf').click());
   $('pdf').addEventListener('click', () => {
     const bad = book.pages.map((p, i) => [cache.get(p.id), book.startPage + i])
       .filter(([r]) => r.overflow.length || r.tooTall.length).map(([, n]) => n + '쪽');
