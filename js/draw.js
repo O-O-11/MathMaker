@@ -5,6 +5,7 @@
   'use strict';
   const W = 480, H = 330, GRID = 10; // 그림판 너비 480이 지면 한 단의 너비에 해당한다
   const INK = '#1a1a1a';
+  const LOOK = 2; // 그림 모양이 바뀌면 올린다. 저장된 그림을 열 때 새 모양으로 다시 그린다
   const TYPES = { seg: 2, poly: 3, circle: 2, ell: 2, dot: 1, ang: 3, text: 1, axes: 3 }; // 필요한 점의 수
   const esc = (s) => String(s).replace(/[\u0000-\u001F]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const f1 = (n) => Math.round(n * 100) / 100;
@@ -83,14 +84,14 @@
   });
 
   /* ---------- 도형 → SVG ---------- */
-  // 문제 속 수식과 같은 글꼴, 같은 모양. 영문자는 기울이고 숫자, 단위, 함수 이름은 바로 세운다. ^ 와 _ 는 위첨자, 아래첨자
+  // 문제 속 수식과 같은 글꼴, 같은 모양. 영문자는 기울이고 숫자, 단위, 함수 이름은 바로 세운다. 점 이름(point)은 교과서처럼 모두 바로 세운다. ^ 와 _ 는 위첨자, 아래첨자
   const MAIN = "KaTeX_Main, 'Times New Roman', Batang, 'AppleMyungjo', serif", ITALIC = "KaTeX_Math, 'Times New Roman', serif";
-  function label(s, x, y, z0, color, anchor) {
+  function label(s, x, y, z0, color, anchor, point) {
     const z = f1(z0 * 1.08); // 지면의 수식도 본문보다 이만큼 크다
     const parts = []; // { t, it, up, dy }
     for (const m of s.replace(/-/g, '−').replace(/ *([=<>≤≥≠]) */g, '$1').matchAll(/([\^_])(?:\{([^}]*)\}|(.))|([^\^_]+|[\^_])/gu)) {
       const up = !!m[1], dy = up ? (m[1] === '^' ? -0.4 : 0.2) * z : 0;
-      for (const t of (m[2] ?? m[3] ?? m[4]).split(/(cm|mm|km|sin|cos|tan|log|ln|[a-zA-Zα-ω]|[+−×÷=<>≤≥≠])/)) if (t) parts.push({ t, up, dy, it: /^[a-zA-Zα-ω]$/.test(t) });
+      for (const t of (m[2] ?? m[3] ?? m[4]).split(/(cm|mm|km|sin|cos|tan|log|ln|[a-zA-Zα-ω]|[+−×÷=<>≤≥≠])/)) if (t) parts.push({ t, up, dy, it: !point && /^[a-zA-Zα-ω]$/.test(t) });
     }
     let back = 0, space = 0;
     const body = parts.map((q, i) => {
@@ -109,11 +110,11 @@
     const inner = shapes.map(svgOf).join(''), F = window.MathFonts;
     const face = (name, key, st) => `@font-face{font-family:KaTeX_${name};font-style:${st};src:url(data:font/woff2;base64,${F[key]}) format("woff2")}`;
     const css = (inner.includes('<text') ? face('Main', 'Main', 'normal') : '') + (inner.includes('KaTeX_Math') ? face('Math', 'Math', 'italic') : '');
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${ht}" viewBox="${box}">${css ? `<style>${css}</style>` : ''}${inner}</svg>`);
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" data-v="${LOOK}" width="${w}" height="${ht}" viewBox="${box}">${css ? `<style>${css}</style>` : ''}${inner}</svg>`);
   }
-  // 예전 글꼴로 저장된 그림을 같은 자리, 같은 크기로 다시 그린다
+  // 예전 모양으로 저장된 그림을 같은 자리, 같은 크기로 다시 그린다
   function refresh(im) {
-    if (!im.src.startsWith('data:image/svg+xml') || im.src.includes('KaTeX_Main')) return im.src;
+    if (!im.src.startsWith('data:image/svg+xml') || im.src.includes(encodeURIComponent(`data-v="${LOOK}"`))) return im.src;
     let box;
     try { box = / viewBox="([-\d. ]+)"/.exec(decodeURIComponent(im.src))?.[1]; } catch (e) { /* 그대로 둔다 */ }
     return box ? imageOf(im.draw, box, im.w, im.h) : im.src;
@@ -138,11 +139,11 @@
     }
     if (t === 'poly') {
       const m = [0, 1].map((k) => p.reduce((n, q) => n + q[k], 0) / p.length);
-      return `<path d="M${p.join('L')}Z" ${fill} ${pen}/>` + names(s).slice(0, p.length).map((n, i) => { const L = dist(p[i], m) || 1; return label(n, p[i][0] + (p[i][0] - m[0]) / L * 15, p[i][1] + (p[i][1] - m[1]) / L * 15, 18, c); }).join('');
+      return `<path d="M${p.join('L')}Z" ${fill} ${pen}/>` + names(s).slice(0, p.length).map((n, i) => { const L = dist(p[i], m) || 1; return label(n, p[i][0] + (p[i][0] - m[0]) / L * 15, p[i][1] + (p[i][1] - m[1]) / L * 15, 18, c, '', true); }).join('');
     }
-    if (t === 'circle') return `<circle cx="${p[0][0]}" cy="${p[0][1]}" r="${f1(dist(p[0], p[1]))}" ${fill} ${pen}/>${s ? `<circle cx="${p[0][0]}" cy="${p[0][1]}" r="2.6" fill="${c}"/>` + label(s, p[0][0] - 11, p[0][1] + 11, 18, c) : ''}`;
+    if (t === 'circle') return `<circle cx="${p[0][0]}" cy="${p[0][1]}" r="${f1(dist(p[0], p[1]))}" ${fill} ${pen}/>${s ? `<circle cx="${p[0][0]}" cy="${p[0][1]}" r="2.6" fill="${c}"/>` + label(s, p[0][0] - 11, p[0][1] + 11, 18, c, '', true) : ''}`;
     if (t === 'ell') return `<ellipse cx="${(p[0][0] + p[1][0]) / 2}" cy="${(p[0][1] + p[1][1]) / 2}" rx="${Math.abs(p[0][0] - p[1][0]) / 2}" ry="${Math.abs(p[0][1] - p[1][1]) / 2}" ${fill} ${pen}/>`;
-    if (t === 'dot') return `<circle cx="${p[0][0]}" cy="${p[0][1]}" r="${f1(1.6 + w)}" fill="${c}"/>${s ? label(s, p[0][0] + 11, p[0][1] - 12, 18, c) : ''}`;
+    if (t === 'dot') return `<circle cx="${p[0][0]}" cy="${p[0][1]}" r="${f1(1.6 + w)}" fill="${c}"/>${s ? label(s, p[0][0] + 11, p[0][1] - 12, 18, c, '', true) : ''}`;
     if (t === 'text') return label(s, p[0][0], p[0][1], o.z, c);
     if (t === 'ang') {
       const [a, v, b] = p, A = Math.atan2(a[1] - v[1], a[0] - v[0]);
@@ -163,7 +164,7 @@
       ticks(y0, y1, oy, (k, y) => { g += `<path d="M${x0} ${f1(y)}H${x1}" stroke="#d5d9de" stroke-width=".7"/>`; });
     }
     g += `<path d="M${x0} ${oy}H${x1}M${ox} ${y1}V${y0}" stroke="${INK}" stroke-width="1.2" fill="none"/>` + arrow([x0, oy], [x1, oy], 1, INK) + arrow([ox, y1], [ox, y0], 1, INK)
-      + label('x', x1 - 4, oy + 13, 17, INK) + label('y', ox - 12, y0 + 5, 17, INK) + label('O', ox - 10, oy + 12, 16, INK);
+      + label('x', x1 - 4, oy + 13, 17, INK) + label('y', ox - 12, y0 + 5, 17, INK) + label('O', ox - 10, oy + 12, 16, INK, '', true);
     if (o.num) {
       ticks(x0, x1 - 6, ox, (k, x) => { if (k) g += `<path d="M${f1(x)} ${oy - 2.5}v5" stroke="${INK}"/>` + label(String(k).replace('-', '−'), x, oy + 12, 12, INK); });
       ticks(y0 + 6, y1, oy, (k, y) => { if (k) g += `<path d="M${ox - 2.5} ${f1(y)}h5" stroke="${INK}"/>` + label(String(-k).replace('-', '−'), ox - 6, y, 12, INK, 'end'); });
