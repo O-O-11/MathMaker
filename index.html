@@ -8,13 +8,13 @@
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <link rel="stylesheet" href="vendor/noto-serif-kr/index.css">
   <!-- 고쳐 올릴 때마다 ?v= 와 화면의 버전을 함께 올린다. 브라우저가 예전 파일을 다시 쓰지 않게 한다 -->
-  <link rel="stylesheet" href="css/app.css?v=1225.7">
-  <link rel="stylesheet" href="css/page.css?v=1225.7">
+  <link rel="stylesheet" href="css/app.css?v=1225.8">
+  <link rel="stylesheet" href="css/page.css?v=1225.8">
 </head>
 <body>
   <div id="app">
     <header id="bar">
-      <strong>MathMaker</strong><small class="ver" title="지금 열린 버전">v1225.7</small>
+      <strong>MathMaker</strong><small class="ver" title="지금 열린 버전">v1225.8</small>
       <div id="tabs" role="tablist" aria-label="도구 모음">
         <button role="tab" id="tab-file" aria-controls="r-file">파일</button>
         <button role="tab" id="tab-edit" aria-controls="r-edit">편집</button>
@@ -28,7 +28,7 @@
       <div class="rib" id="r-file" role="tabpanel" aria-labelledby="tab-file">
         <div class="grp">
           <button class="big" data-ic="new" id="new">새로 만들기</button>
-          <button class="big" data-ic="open" id="open">열기</button>
+          <button class="big" data-ic="open" id="open" title="문제집 파일(.json), 한글 파일(.hwpx)">열기</button>
           <button class="big" data-ic="save" id="save" title="PDF, 한글, 문제집 파일" aria-haspopup="menu">파일로 저장</button>
         </div>
         <div class="grp">
@@ -37,7 +37,7 @@
         <div class="grp" id="install" hidden>
           <button class="big" data-ic="install" title="앱 창에서는 Ctrl+N,M이 한글처럼 작동합니다">앱으로 설치</button>
         </div>
-        <input id="file" type="file" accept=".json,application/json" hidden>
+        <input id="file" type="file" accept=".json,.hwpx,.hwp,.pdf,application/json" hidden>
       </div>
       <div class="rib" id="r-edit" role="tabpanel" aria-labelledby="tab-edit"></div>
       <div class="rib" id="r-insert" role="tabpanel" aria-labelledby="tab-insert">
@@ -115,13 +115,14 @@
   <div id="measure" aria-hidden="true"></div>
   <div id="print"></div>
   <script src="vendor/katex/katex.min.js"></script>
-  <script src="js/hwpeq.js?v=1225.7"></script>
-  <script src="js/rich.js?v=1225.7"></script>
-  <script src="js/model.js?v=1225.7"></script>
-  <script src="js/render.js?v=1225.7"></script>
-  <script src="js/eqedit.js?v=1225.7"></script>
-  <script src="js/hwpx.js?v=1225.7"></script>
-  <script src="js/icons.js?v=1225.7"></script>
-  <script src="js/app.js?v=1225.7"></script>
+  <script src="js/hwpeq.js?v=1225.8"></script>
+  <script src="js/rich.js?v=1225.8"></script>
+  <script src="js/model.js?v=1225.8"></script>
+  <script src="js/render.js?v=1225.8"></script>
+  <script src="js/eqedit.js?v=1225.8"></script>
+  <script src="js/hwpx.js?v=1225.8"></script>
+  <script src="js/hwpxin.js?v=1225.8"></script>
+  <script src="js/icons.js?v=1225.8"></script>
+  <script src="js/app.js?v=1225.8"></script>
 </body>
 </html>

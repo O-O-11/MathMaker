@@ -100,10 +100,10 @@
     run(st, inner) { return `<hp:run charPrIDRef="${this.chars.id(st)}">${inner}</hp:run>`; }
     text(st, s) { return s ? this.run(st, `<hp:t>${esc(s)}</hp:t>`) : ''; }
     tab(st) { return this.run(st, '<hp:t><hp:tab width="0" leader="0" type="1"/></hp:t>'); }
-    para(runs, fmt, col) {
-      return `<hp:p id="0" paraPrIDRef="${this.paras.id({ ls: this.ls, ...fmt })}" styleIDRef="0" pageBreak="0" columnBreak="${col ? 1 : 0}" merged="0">${runs || this.run(this.base, '')}</hp:p>`;
+    para(runs, fmt, col, style) {
+      return `<hp:p id="0" paraPrIDRef="${this.paras.id({ ls: this.ls, ...fmt })}" styleIDRef="${style || 0}" pageBreak="0" columnBreak="${col ? 1 : 0}" merged="0">${runs || this.run(this.base, '')}</hp:p>`;
     }
-    paras2xml(list) { return list.map((p) => this.para(p.runs, p.fmt, p.col)).join(''); }
+    paras2xml(list) { return list.map((p) => this.para(p.runs, p.fmt, p.col, p.style)).join(''); }
 
     pos(at) {
       return at
@@ -236,7 +236,7 @@
       }
       if (b.type === 'group') {
         const out = this.rich(b.text, { b: 1 });
-        const range = el?.querySelector('.gr-range')?.textContent;
+        const range = this.labels.get(b.id);
         if (range) {
           const t = this.text({ ...this.base, b: 1, c: accent }, range + ' ');
           if (out.length) out[0].runs = t + out[0].runs; else out.push({ runs: t });
@@ -247,9 +247,9 @@
         const paras = [...this.rich(b.title, ui({ z: z * 1.1, b: 1, c: accent }), { next: mm(1) }), ...this.lines(b.text)];
         return [{ runs: this.table([[{ w: W, paras }]], { border: { left: [1, accent], fill: mix(accent, 0.07) }, pad: [3, 3.5], h: mm(6) + Math.round(z * this.ls) }), fmt: { ls: 100 } }];
       }
-      if (b.type === 'text') return this.rich(b.text);
+      if (b.type === 'text') return this.rich(b.text).map((p) => ({ ...p, style: 1 })); // 다시 불러올 때 앞 문제와 구분하는 표시
 
-      const no = el?.querySelector('.pb-no')?.textContent || '';
+      const no = this.labels.get(b.id);
       let head = this.text(ui({ z: z * 1.2, b: 1, c: accent }), no);
       if (b.tag) head += this.text(ui({ z: z * 0.75 }), '  ') + this.text(ui({ z: z * 0.75, b: 1, c: '#ffffff', h: accent }), ` ${b.tag} `);
       if (b.level) head += this.tab(this.base) + this.text(ui({ z: z * 0.75, c: '#666666', box: box(0.2, '#AAAAAA') }), ` ${b.level} `);
@@ -302,6 +302,19 @@
         return gaps ? Math.max(0, Math.min(1, 1 - (more - room) / gaps)) : 1;
       });
 
+      // 문제 번호와 지시문의 번호 범위. 지면에 넘쳐 그려지지 않은 블록에도 붙인다
+      const four = (n) => String(n).padStart(4, '0');
+      let no = r.nextNo - page.blocks.filter((b) => b.type === 'problem').length;
+      this.labels = new Map();
+      page.blocks.forEach((b, k) => {
+        if (b.type === 'problem') this.labels.set(b.id, four(no++));
+        else if (b.type === 'group') {
+          let n = 0;
+          while (page.blocks[k + 1 + n]?.type === 'problem') n++;
+          if (n) this.labels.set(b.id, n === 1 ? `[${four(no)}]` : `[${four(no)} ~ ${four(no + n - 1)}]`);
+        }
+      });
+
       const body = [];
       const add = (id, first, k = 1) => {
         const b = page.blocks.find((x) => x.id === id);
@@ -309,7 +322,7 @@
         const list = this.block(b, el, W, accent);
         if (!list.length) list.push({ runs: '' });
         const last = list[list.length - 1];
-        last.fmt = { ...last.fmt, next: Math.max(0, Math.round((el ? parseFloat(el.style.marginBottom) || 0 : 0) * PX * k)) };
+        last.fmt = { ...last.fmt, next: Math.max(0, el ? Math.round((parseFloat(el.style.marginBottom) || 0) * PX * k) : mm(window.Render.baseGap(b, S) + b.space)) };
         if (first) list[0].col = true;
         body.push(...list);
       };
@@ -347,7 +360,7 @@
       const list = (tag, item, pool) => `<hh:${tag} itemCnt="${pool.xml.length}">${pool.xml.join('')}</hh:${tag}>`;
       const fonts = LANGS.map((l) => `<hh:fontface lang="${l}" fontCnt="${FKEYS.length}">${FKEYS.map((k, i) => `<hh:font id="${i}" face="${FACES[k]}" type="TTF" isEmbedded="0"/>`).join('')}</hh:fontface>`).join('');
       const nums = Array.from({ length: 7 }, (_, i) => `<hh:paraHead start="1" level="${i + 1}" align="LEFT" useInstWidth="1" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="DIGIT" charPrIDRef="4294967295" checkable="0">^${i + 1}.</hh:paraHead>`).join('');
-      return `${XML}<hh:head ${NS} version="1.5" secCnt="${n}"><hh:beginNum page="${this.book.startPage}" footnote="1" endnote="1" pic="1" tbl="1" equation="1"/><hh:refList><hh:fontfaces itemCnt="7">${fonts}</hh:fontfaces>${list('borderFills', 'borderFill', this.borders)}${list('charProperties', 'charPr', this.chars)}${list('tabProperties', 'tabPr', this.tabs)}<hh:numberings itemCnt="1"><hh:numbering id="1" start="0">${nums}</hh:numbering></hh:numberings>${list('paraProperties', 'paraPr', this.paras)}<hh:styles itemCnt="1"><hh:style id="0" type="PARA" name="바탕글" engName="Normal" paraPrIDRef="0" charPrIDRef="0" nextStyleIDRef="0" langID="1042" lockForm="0"/></hh:styles></hh:refList><hh:compatibleDocument targetProgram="HWP201X"><hh:layoutCompatibility/></hh:compatibleDocument><hh:docOption><hh:linkinfo path="" pageInherit="0" footnoteInherit="0"/></hh:docOption></hh:head>`;
+      return `${XML}<hh:head ${NS} version="1.5" secCnt="${n}"><hh:beginNum page="${this.book.startPage}" footnote="1" endnote="1" pic="1" tbl="1" equation="1"/><hh:refList><hh:fontfaces itemCnt="7">${fonts}</hh:fontfaces>${list('borderFills', 'borderFill', this.borders)}${list('charProperties', 'charPr', this.chars)}${list('tabProperties', 'tabPr', this.tabs)}<hh:numberings itemCnt="1"><hh:numbering id="1" start="0">${nums}</hh:numbering></hh:numberings>${list('paraProperties', 'paraPr', this.paras)}<hh:styles itemCnt="2"><hh:style id="0" type="PARA" name="바탕글" engName="Normal" paraPrIDRef="0" charPrIDRef="0" nextStyleIDRef="0" langID="1042" lockForm="0"/><hh:style id="1" type="PARA" name="본문 글" engName="MathMaker Text" paraPrIDRef="0" charPrIDRef="0" nextStyleIDRef="1" langID="1042" lockForm="0"/></hh:styles></hh:refList><hh:compatibleDocument targetProgram="HWP201X"><hh:layoutCompatibility/></hh:compatibleDocument><hh:docOption><hh:linkinfo path="" pageInherit="0" footnoteInherit="0"/></hh:docOption></hh:head>`;
     }
   }
 
@@ -367,8 +380,9 @@
     return { ext, data: new Uint8Array(await (await fetch(src)).arrayBuffer()) };
   }
 
-  /* results: 쪽마다의 조판 결과(renderPage), host: 크기를 재는 화면 밖 자리 */
-  async function build(book, results, host) {
+  /* results: 쪽마다의 조판 결과(renderPage), host: 크기를 재는 화면 밖 자리, source: 다시 불러올 때 쓸 문제집 원본.
+     한글에서 고쳐 저장하면 원본은 빠지고 문서 정보의 설명(meta)만 남는다. 읽는 쪽은 hwpxin.js */
+  async function build(book, results, host, source) {
     const doc = new Doc(book);
     doc.host = host;
     const used = new Set(book.pages.flatMap((p) => [...p.blocks, ...p.objects].map((b) => b.img)));
@@ -378,10 +392,11 @@
     await document.fonts.ready;
     const secs = book.pages.map((p, i) => doc.section(p, i, results[i]));
     host.replaceChildren();
+    const meta = 'MathMaker ' + JSON.stringify({ spec: book.spec, startNo: book.startNo, startPage: book.startPage, pages: book.pages.map((p) => [p.stage, p.auto ? 1 : 0, p.perCol]) });
     const bins = [...doc.bin.values()];
     const item = (id, href, type, more) => `<opf:item id="${id}" href="${href}" media-type="${type}"${more || ''}/>`;
     const mime = (e) => 'image/' + (e === 'jpg' ? 'jpeg' : e);
-    const hpf = `${XML}<opf:package ${NS} version="" unique-identifier="" id=""><opf:metadata><opf:title>${esc(book.title)}</opf:title><opf:language>ko</opf:language></opf:metadata><opf:manifest>${item('header', 'Contents/header.xml', 'application/xml')}${bins.map((b) => item(b.name, `BinData/${b.name}.${b.ext}`, mime(b.ext), ' isEmbeded="1"')).join('')}${secs.map((_, i) => item('section' + i, `Contents/section${i}.xml`, 'application/xml')).join('')}${item('settings', 'settings.xml', 'application/xml')}</opf:manifest><opf:spine><opf:itemref idref="header" linear="yes"/>${secs.map((_, i) => `<opf:itemref idref="section${i}" linear="yes"/>`).join('')}</opf:spine></opf:package>`;
+    const hpf = `${XML}<opf:package ${NS} version="" unique-identifier="" id=""><opf:metadata><opf:title>${esc(book.title)}</opf:title><opf:language>ko</opf:language><opf:meta name="description" content="text">${esc(meta)}</opf:meta></opf:metadata><opf:manifest>${item('header', 'Contents/header.xml', 'application/xml')}${bins.map((b) => item(b.name, `BinData/${b.name}.${b.ext}`, mime(b.ext), ' isEmbeded="1"')).join('')}${secs.map((_, i) => item('section' + i, `Contents/section${i}.xml`, 'application/xml')).join('')}${item('settings', 'settings.xml', 'application/xml')}</opf:manifest><opf:spine><opf:itemref idref="header" linear="yes"/>${secs.map((_, i) => `<opf:itemref idref="section${i}" linear="yes"/>`).join('')}</opf:spine></opf:package>`;
     return zip([
       ['mimetype', 'application/hwp+zip'],
       ['version.xml', `${XML}<hv:HCFVersion xmlns:hv="http://www.hancom.co.kr/hwpml/2011/version" tagetApplication="WORDPROCESSOR" major="5" minor="1" micro="1" buildNumber="0" os="1" xmlVersion="1.5" application="MathMaker" appVersion="1"/>`],
@@ -392,6 +407,7 @@
       ['Contents/content.hpf', hpf],
       ['META-INF/container.xml', `${XML}<ocf:container xmlns:ocf="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:hpf="http://www.hancom.co.kr/schema/2011/hpf"><ocf:rootfiles><ocf:rootfile full-path="Contents/content.hpf" media-type="application/hwpml-package+xml"/></ocf:rootfiles></ocf:container>`],
       ['META-INF/manifest.xml', `${XML}<odf:manifest xmlns:odf="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>`],
+      ['MathMaker/book.json', JSON.stringify(source)],
     ]);
   }
 

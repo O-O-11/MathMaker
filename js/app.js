@@ -1200,7 +1200,7 @@
     tell('한글 파일을 만드는 중…');
     try {
       const host = $('measure').appendChild(h('div')); // 조판에 쓰는 자리와 섞이지 않게 따로 둔다
-      try { download(await window.Hwpx.build(book, book.pages.map((p) => cache.get(p.id)), host), '.hwpx'); } finally { host.remove(); }
+      try { download(await window.Hwpx.build(book, book.pages.map((p) => cache.get(p.id)), host, exportBook()), '.hwpx'); } finally { host.remove(); }
       status('한글 파일을 저장했습니다');
     } catch (err) {
       console.error(err);
@@ -1233,12 +1233,50 @@
   $('redo').addEventListener('click', redo);
   for (const id of ['save', 'save2']) $(id).addEventListener('click', () => openSaveMenu($(id)));
   $('open').addEventListener('click', () => $('file').click());
+  async function openFile(f) {
+    const head = new Uint8Array(await f.slice(0, 4).arrayBuffer()), sig = String.fromCharCode(...head);
+    if (sig === '%PDF') { alert('PDF에는 글과 수식을 다시 고칠 수 있는 정보가 없어 불러올 수 없습니다.\n문제집 파일(.json)이나 한글 파일(.hwpx)을 열어 주세요.'); return; }
+    if (head[0] === 0xD0 && head[1] === 0xCF) { alert('예전 형식(.hwp)은 바로 열 수 없습니다.\n한글에서 "다른 이름으로 저장하기"를 눌러 파일 형식을 "한글 표준 문서 (*.hwpx)"로 저장한 뒤 그 파일을 열어 주세요.'); return; }
+    try {
+      if (sig.startsWith('PK')) await openHwpx(f);
+      else replaceBook(normalize(JSON.parse(await f.text())));
+    } catch (err) {
+      console.error(err);
+      alert('파일을 열지 못했습니다. 문제집 파일(.json)이나 한글 파일(.hwpx)인지 확인해 주세요.');
+    }
+  }
+  async function openHwpx(f) {
+    tell('한글 파일을 불러오는 중…');
+    const { raw, exact, meta, lost } = await window.HwpxIn.read(await f.arrayBuffer(), book);
+    if (!exact && !raw.title) raw.title = f.name.replace(/\.hwpx$/i, '');
+    const b = normalize(raw);
+    if (!exact && !meta) spread(b);
+    replaceBook(b);
+    if (exact) return;
+    const n = b.pages.reduce((s, p) => s + p.blocks.filter((x) => x.type === 'problem').length, 0);
+    const notes = [
+      lost.pic && `읽을 수 없는 그림 ${lost.pic}개는 빠졌습니다.`,
+      lost.shape && `묶은 개체, 차트 등 ${lost.shape}개는 빠졌습니다.`,
+      lost.note && `미주 ${lost.note}개의 내용(정답, 해설)은 빠졌습니다.`,
+      lost.moved && `표나 그림 ${lost.moved}개는 지면 위에 따로 놓았으니 자리를 맞춰 주세요.`,
+    ].filter(Boolean);
+    alert(`한글 파일에서 문제 ${n}개를 불러왔습니다.` + (notes.length ? '\n\n' + notes.join('\n') : '') + '\n\n빠지거나 잘못 나뉜 곳이 없는지 확인해 주세요. 실행 취소(Ctrl+Z)를 누르면 불러오기 전으로 돌아갑니다.');
+  }
+  // 지면에 넘치는 블록을 다음 쪽으로 넘겨 모두 보이게 한다
+  function spread(b) {
+    const host = $('measure').appendChild(h('div'));
+    for (let i = 0; i < b.pages.length && b.pages.length < 500; i++) {
+      const p = b.pages[i], ids = new Set(renderPage(b, i, 1, host).overflow);
+      if (!ids.size || ids.size === p.blocks.length) continue;
+      b.pages.splice(i + 1, 0, { ...p, id: uid(), blocks: p.blocks.filter((x) => ids.has(x.id)), objects: [] });
+      p.blocks = p.blocks.filter((x) => !ids.has(x.id));
+    }
+    host.remove();
+  }
   $('file').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
-    if (!f) return;
-    try { replaceBook(normalize(JSON.parse(await f.text()))); }
-    catch (err) { alert('파일을 열지 못했습니다. MathMaker에서 저장한 파일인지 확인해 주세요.'); }
+    if (f) openFile(f);
   });
   $('new').addEventListener('click', () => {
     if (!confirm('새 문제집을 시작할까요? 지금 문제집을 남기려면 먼저 파일로 저장하세요.')) return;
