@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { STAGES, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, OBJECTS, newObject, uid, clone, newPage, nextTypeLabel, sampleBook, normalize } = window.Model;
-  const { renderPage, h } = window.Render;
+  const { renderPage, paint, h } = window.Render;
   const Rich = window.Rich;
   const $ = (id) => document.getElementById(id);
   const MM = 96 / 25.4;
@@ -69,6 +69,7 @@
     if (!book.pages.some((p) => p.id === cur)) cur = book.pages[0].id;
     if (sel && !node()) sel = null;
     typeset();
+    paintUi(book.spec.accent);
     drawThumbs();
     if (live) syncSheet(); else drawSheet();
     if (withPanel) drawPanel();
@@ -558,7 +559,7 @@
       const n = clampNum(v, 1, 20);
       if (n !== null) change(() => { page().perCol = Math.round(n); }, p.id + 'pc');
     }, { type: 'number', min: 1, max: 20 }));
-    g.append(h('p', 'hint', p.auto ? '블록 아래의 초록 막대를 끌면 간격을 직접 조절할 수 있습니다.' : '"자동으로 고르게"를 고르면 간격이 처음 상태로 맞춰집니다.'));
+    g.append(h('p', 'hint', p.auto ? '블록 아래의 색 막대를 끌면 간격을 직접 조절할 수 있습니다.' : '"자동으로 고르게"를 고르면 간격이 처음 상태로 맞춰집니다.'));
     g.append(h('p', 'hint', '페이지 복제, 이동, 삭제는 왼쪽 미리보기에서 우클릭하세요.'));
     P.replaceChildren(s, g);
     P.scrollTop = top;
@@ -786,6 +787,56 @@
     else return;
     e.preventDefault(); e.stopPropagation();
   });
+
+  /* ---------- 테마 색 ---------- */
+  const THEMES = {
+    청록: DEFAULT_SPEC.accent, 초록: '#15803d', 하늘: '#0369a1', 파랑: '#1d4ed8', 남색: '#1e3a8a', 보라: '#6d28d9',
+    자주: '#a21caf', 분홍: '#be185d', 빨강: '#b91c1c', 주황: '#c2410c', 갈색: '#854d0e', 회색: '#374151',
+  };
+  // 편집기 화면은 흰 글자가 읽히도록 너무 밝은 색을 어둡게 해서 쓴다
+  function paintUi(color) {
+    let c = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+    const light = () => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    while (1.05 / (light() + 0.05) < 4.5) c = c.map((v) => v * 0.95);
+    document.documentElement.style.setProperty('--ui', `rgb(${c.map(Math.round).join(' ')})`);
+  }
+  function openThemeMenu() {
+    const m = $('menu');
+    menuFrom = $('theme');
+    const now = () => book.spec.accent.toLowerCase();
+    const set = (v) => {
+      if (v !== now()) change(() => { book.spec.accent = v; });
+      mark();
+    };
+    const dots = h('div', 'swatches');
+    for (const [name, v] of Object.entries(THEMES)) {
+      const b = button('', () => set(v));
+      b.style.background = v; b.style.setProperty('--c', v);
+      b.dataset.c = v; b.title = name;
+      b.setAttribute('aria-label', name); b.setAttribute('role', 'menuitemradio');
+      dots.append(b);
+    }
+    const own = h('label', 'custom', '직접 고르기'), pick = h('input');
+    pick.type = 'color';
+    // 고르는 동안은 색만 미리 보이고, 다 고르면 한 번에 저장한다
+    pick.addEventListener('input', () => {
+      paintUi(pick.value);
+      document.querySelectorAll('.page').forEach((e) => paint(e, pick.value));
+    });
+    pick.addEventListener('change', () => set(pick.value));
+    own.append(pick);
+    const mark = () => {
+      pick.value = now();
+      for (const b of dots.children) b.setAttribute('aria-checked', b.dataset.c === now());
+    };
+    mark();
+    m.replaceChildren(dots, own);
+    m.classList.remove('ctx');
+    const r = $('theme').getBoundingClientRect();
+    placeMenu(r.left, r.bottom + 6);
+  }
+  $('theme').addEventListener('click', openThemeMenu);
 
   /* ---------- 썸네일: 선택, 끌어서 순서 변경 ---------- */
   const T = $('thumbs');
@@ -1120,7 +1171,6 @@
         const [min, max] = limits[k];
         g.append(input(names[k], draft[k], (v) => { draft[k] = v; }, { type: 'number', required: '', min, max, step: /^start/.test(k) ? 1 : k === 'lineHeight' ? 0.05 : 0.5 }));
       }
-      g.append(input('강조 색', draft.accent, (v) => { draft.accent = v; }, { type: 'color' }));
       return g;
     };
     let g = fill();
@@ -1132,7 +1182,6 @@
     form.append(h('h2', '', '규격 설정'), h('p', 'hint', '판형 220×297mm는 쎈 고등 수학의 서점 표기 크기입니다. 여백과 글자 크기는 책을 재 보고 맞춰 주세요.'), g, end);
     form.addEventListener('submit', () => change(() => {
       for (const k of Object.keys(SPEC_LIMITS)) book.spec[k] = +draft[k];
-      book.spec.accent = draft.accent;
       book.startNo = +draft.startNo; book.startPage = +draft.startPage;
     }));
     d.replaceChildren(form);

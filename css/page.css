@@ -52,7 +52,7 @@
 .hd-label.placeholder { min-width: 4em; }
 .hd-label { background: var(--accent); color: #fff; font-weight: 700; font-size: .95em; padding: 1mm 2.2mm; white-space: nowrap; display: flex; align-items: center; }
 .hd-title { font-weight: 700; font-size: 1.05em; padding: 1mm 2.5mm; flex: 1; min-width: 0; }
-.hd-tip { font-size: .88em; color: #333; margin-top: 1.2mm; padding: 1.4mm 2.5mm; line-height: 1.55; border-radius: 1mm; background: rgb(134 214 160 / 50%); }
+.hd-tip { font-size: .88em; color: #333; margin-top: 1.2mm; padding: 1.4mm 2.5mm; line-height: 1.55; border-radius: 1mm; background: var(--tip); }
 
 .gr-text { font-weight: 600; }
 .gr-range { color: var(--accent); float: left; margin-right: 1.2mm; }

@@ -12,7 +12,7 @@ button { border: 1px solid var(--line); background: #fff; border-radius: 6px; pa
 button:hover:not(:disabled) { background: #f2f5f7; }
 button:disabled { opacity: .4; cursor: default; }
 button.primary { background: var(--ui); border-color: var(--ui); color: #fff; }
-button.primary:hover { background: #0b5f59; }
+button.primary:hover { background: color-mix(in srgb, var(--ui) 82%, #000); }
 button.danger { color: #b42318; }
 button.icon { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; }
 :focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
@@ -46,6 +46,14 @@ button.icon { display: grid; place-items: center; width: 34px; height: 32px; pad
 #menu small { display: block; color: var(--muted); }
 #menu.ctx { width: 210px; }
 #menu.ctx button { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; }
+#theme { display: flex; align-items: center; gap: 6px; }
+#theme i { width: 14px; height: 14px; border-radius: 50%; background: var(--ui); }
+#menu .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 6px; }
+#menu .swatches button { width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+#menu .swatches button:hover { background: var(--c); }
+#menu .swatches button[aria-checked=true] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }
+#menu .custom { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; cursor: pointer; }
+#menu .custom input { width: 44px; height: 26px; padding: 0; border: 1px solid #cdd3da; background: none; cursor: pointer; }
 #menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
 
 #stage { position: relative; min-width: 0; display: flex; flex-direction: column; }
@@ -54,7 +62,7 @@ button.icon { display: grid; place-items: center; width: 34px; height: 32px; pad
 .tools button { padding: 3px 9px; border-color: transparent; background: none; }
 .tools button.icon { width: 30px; height: 28px; padding: 0; }
 .tools button:hover { background: #e6eaee; }
-.tools button.on { background: #d3e9e5; border-color: #8cc4bb; }
+.tools button.on { background: color-mix(in srgb, var(--ui) 18%, #fff); border-color: color-mix(in srgb, var(--ui) 47%, #fff); }
 .tools select, .tools input[type=number] { border: 1px solid #cdd3da; border-radius: 5px; background: #fff; padding: 3px 6px; height: 28px; }
 .tools select { width: 120px; }
 .tools input[type=number] { width: 62px; }
@@ -72,13 +80,13 @@ button.icon { display: grid; place-items: center; width: 34px; height: 32px; pad
 #sheet .page { transform-origin: 0 0; }
 #sheet .ed { cursor: text; }
 #sheet .ed .math { cursor: pointer; border-radius: 2px; }
-#sheet .ed .math:hover { background: #0f766e1f; }
+#sheet .ed .math:hover { background: color-mix(in srgb, var(--ui) 12%, transparent); }
 #sheet .blk:hover:not(.on) { outline: 1px dashed #b4bec9; outline-offset: 5px; }
 #sheet .obj { cursor: move; }
 #sheet .obj:hover { outline: 1px dashed #94a3b8; }
 #over { position: absolute; inset: 0; pointer-events: none; }
 #over .frame { position: absolute; border: 1.5px solid var(--ui); }
-#over .frame.blkf { border-color: #0f766e66; }
+#over .frame.blkf { border-color: color-mix(in srgb, var(--ui) 40%, transparent); }
 #over [data-h] { position: absolute; pointer-events: auto; touch-action: none; }
 #over .knob { width: 11px; height: 11px; background: #fff; border: 2px solid var(--ui); border-radius: 2px; transform: translate(-50%, -50%); }
 #over .grip { width: 20px; height: 20px; background: var(--ui); color: #fff; border-radius: 4px; display: grid; place-items: center; font-size: 13px; line-height: 1; cursor: move; }
@@ -117,7 +125,7 @@ dialog h2 { margin: 0 0 6px; font-size: 17px; }
 #eqdlg.max { width: 100vw !important; height: 100vh !important; max-width: none; max-height: none; inset: 0 !important; margin: 0 !important; border-radius: 0; resize: none; }
 .eqwin { height: 100%; display: flex; flex-direction: column; background: #fff; color: #344054; }
 .eqwin button { border: 0; background: none; border-radius: 6px; padding: 0; color: inherit; }
-.eqwin button:hover:not(:disabled) { background: #e6f2f0; }
+.eqwin button:hover:not(:disabled) { background: color-mix(in srgb, var(--ui) 10%, #fff); }
 .eqtitle { flex: none; border-bottom: 1px solid var(--line); display: flex; align-items: center; height: 34px; user-select: none; cursor: default; touch-action: none; }
 .eqname { flex: 1; text-align: center; font-size: 13px; font-weight: 600; color: #1f2933; }
 .eqlogo { width: 42px; height: 28px; align-self: flex-start; background: var(--ui); color: #fff; font: italic 700 15px/26px Georgia, serif; padding-left: 7px; clip-path: polygon(0 0, 100% 0, 72% 100%, 0 100%); }
@@ -126,7 +134,7 @@ dialog h2 { margin: 0 0 6px; font-size: 17px; }
 .eqbar { flex: none; padding: 2px 8px 4px 12px; }
 .eqrow { display: flex; flex-wrap: wrap; align-items: center; min-height: 38px; }
 .eqwin .ic { position: relative; width: 31px; height: 30px; display: grid; place-items: center; }
-.eqwin .ic.on { background: #d3e9e6; box-shadow: inset 0 0 0 1px var(--ui); }
+.eqwin .ic.on { background: color-mix(in srgb, var(--ui) 18%, #fff); box-shadow: inset 0 0 0 1px var(--ui); }
 .eqwin .sy { font: 20px/1 'Cambria Math', 'Times New Roman', serif; }
 .eqwin .dd { width: 17px; height: 30px; display: grid; place-items: center; color: var(--muted); margin-right: 1px; }
 .eqsep { width: 1px; height: 28px; background: var(--line); margin: 0 6px; }
@@ -146,7 +154,7 @@ dialog h2 { margin: 0 0 6px; font-size: 17px; }
 #eqview .math { cursor: text; }
 .eqempty { display: inline-block; width: .62em; height: 1.2em; border: 1px solid #f00; }
 .eqcaret { position: absolute; background: #000; opacity: .35; pointer-events: none; }
-.eqsel { position: absolute; background: #0f766e2e; pointer-events: none; }
+.eqsel { position: absolute; background: color-mix(in srgb, var(--ui) 18%, transparent); pointer-events: none; }
 .eqslot { position: absolute; border: 1px solid #9a9a9a; pointer-events: none; }
 .eqslot.on { border-color: #f00; }
 .visual .eqcaret { opacity: 1; animation: blink 1.06s steps(1) infinite; }
