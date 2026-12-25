@@ -5,7 +5,7 @@
   // 단계별 기본값. perCol = 한 단에 넣을 문제 수 (문제 간격은 여기서 자동 계산)
   // A, B, C는 저장 파일에 쓰는 이름이라 그대로 두고, 화면에는 1, 2, 3단계로 보인다
   const STAGES = {
-    concept: { badge: '개념', name: '개념 정리', desc: '개념 설명 상자', perCol: 4 },
+    concept: { badge: '', name: '개념 정리', desc: '개념 설명 상자', perCol: 4 },
     A: { badge: '1', name: '1단계 · 기본', desc: '짧은 연산 문제, 단당 8문제', perCol: 8 },
     B: { badge: '2', name: '2단계 · 유형', desc: '유형별 문제, 단당 4문제', perCol: 4 },
     C: { badge: '3', name: '3단계 · 심화', desc: '풀이 공간이 넓음, 단당 3문제', perCol: 3 },

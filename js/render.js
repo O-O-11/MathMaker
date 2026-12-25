@@ -183,8 +183,10 @@
     const stage = STAGES[page.stage];
     if (stage.badge) {
       const badge = h('div', 'pg-stage');
-      badge.append(h('b', '', stage.badge), page.stage === 'concept' ? '' : '단계');
+      badge.append(h('b', '', stage.badge), '단계');
       head.append(badge);
+    } else if (page.stage === 'concept') {
+      head.append(h('div', 'pg-stage')); // 글자 없이 자리만 두어 단원 이름 위치를 유지
     }
     head.append(h('div', 'pg-chapter', page.chapter));
     const cols = h('div', 'pg-cols');
