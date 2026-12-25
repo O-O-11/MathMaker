@@ -16,6 +16,7 @@
     text: '<path d="M4 5h16M4 9.5h16M4 14h16M4 18.5h9"/>',
     eq: '<path class="a" d="M3 13h3l3 7 4-16h8"/><path d="m14 11 5 6M19 11l-5 6"/>',
     image: '<path d="M3 4h18v16H3z"/><path class="a" d="m3 17 5-6 4 5 3-3 6 6"/><circle cx="16" cy="8.5" r="1.5"/>',
+    pen: '<path d="M4 20h16"/><path class="a" d="m5 16 1-4L16 3l3 3-10 9z"/>',
     box: '<path d="M3 5h18v14H3z"/><path class="a" d="M8 9h8M12 9v7"/>',
     table: '<path d="M3 5h18v14H3z"/><path class="a" d="M3 10h18M9 5v14M15 5v14M3 14.5h18"/>',
     line: '<path class="a" d="M5 19 19 5"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',

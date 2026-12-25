@@ -139,6 +139,36 @@ dialog h2 { margin: 0 0 6px; font-size: 17px; }
 .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
 
+/* 그림 만들기 창 */
+dialog.wide { width: min(860px, 96vw); max-height: 97vh; padding: 14px 18px; }
+.draw:focus { outline: none; }
+.dr-tools { display: flex; flex-wrap: wrap; gap: 2px; }
+.dr-tools button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 60px; padding: 5px 6px; border-color: transparent; font-size: 12px; }
+.dr-tools button[aria-pressed=true] { background: color-mix(in srgb, var(--ui) 14%, #fff); border-color: color-mix(in srgb, var(--ui) 47%, #fff); }
+.dr-tools .ico { width: 24px; height: 24px; stroke-width: 1.5; }
+.draw .hint { margin: 6px 2px; min-height: 18px; }
+.dr-board { display: block; width: 100%; max-height: calc(97vh - 290px); border: 1px solid #cdd3da; border-radius: 6px; background: #fff; touch-action: none; cursor: crosshair; user-select: none; }
+.dr-board.pick { cursor: default; }
+.dr-board.pick [data-i] { cursor: move; }
+.dr-board:not(.pick) .dr-body { pointer-events: none; }
+.dr-grid { stroke: #eef1f4; stroke-width: .6; pointer-events: none; }
+.dr-grid .m { stroke: #dde2e8; }
+.dr-body path, .dr-body circle, .dr-body ellipse { pointer-events: all; }
+.dr-over { pointer-events: none; }
+.dr-over .sel { fill: none; stroke: var(--ui); stroke-width: .8; stroke-dasharray: 3 3; }
+.dr-over .knob { fill: #fff; stroke: var(--ui); stroke-width: 1.5; pointer-events: all; cursor: grab; }
+.dr-over .pt { fill: var(--ui); }
+.dr-props { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 46px; padding: 8px 2px 4px; }
+.dr-props .f { display: flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
+.dr-props .f > span { margin: 0; }
+.dr-props .f select, .dr-props .f input[type=number] { width: auto !important; padding: 3px 6px !important; }
+.dr-props .f .dr-name { width: 210px !important; padding: 4px 8px !important; }
+.dr-props .f .bad { border-color: #d92d20 !important; background: #fef3f2 !important; }
+.dr-props input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid #cdd3da; background: none; cursor: pointer; }
+.dr-props .check, .draw .end .check { margin: 0; white-space: nowrap; }
+.draw .end { align-items: center; }
+.draw .end span { flex: 1; }
+
 /* 수식 편집기 창 */
 #eqdlg { width: 980px; height: 580px; max-width: 98vw; max-height: 96vh; min-width: 420px; min-height: 340px; padding: 0; border-radius: 12px; border: 1px solid var(--line); resize: both; overflow: hidden; }
 #eqdlg::backdrop { background: #10182840; }

@@ -109,7 +109,11 @@
     spec.accents = eachStage((k) => color(raw.spec && raw.spec.accents && raw.spec.accents[k], one));
     const images = {};
     for (const [id, im] of Object.entries(raw.images || {})) {
-      if (im && /^data:image\//.test(im.src) && im.w > 0 && im.h > 0) images[id] = { src: im.src, w: +im.w, h: +im.h };
+      if (im && /^data:image\//.test(im.src) && im.w > 0 && im.h > 0) {
+        images[id] = { src: im.src, w: +im.w, h: +im.h };
+        const draw = window.Draw.clean(im.draw); // 직접 그린 그림이면 다시 고칠 수 있게 도형도 둔다
+        if (draw) images[id].draw = draw;
+      }
     }
     const pages = raw.pages.filter((p) => p && typeof p === 'object').map((p) => {
       const stage = Object.hasOwn(STAGES, p.stage) ? p.stage : 'blank';

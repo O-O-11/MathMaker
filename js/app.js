@@ -559,7 +559,10 @@
         ));
         const pick = h('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true;
         pick.addEventListener('change', () => pick.files[0] && addImage(pick.files[0], b.id));
-        const imgs = group(big('image', b.img ? '그림 바꾸기' : '문제 안에 그림', () => pick.click()));
+        const put = big('image', b.img ? '그림 바꾸기' : '문제 안에 그림', () => openPicMenu(put, pick, b.id));
+        put.setAttribute('aria-haspopup', 'menu');
+        const imgs = group(put);
+        if (b.img && book.images[b.img].draw) imgs.append(big('pen', '그림 고치기', () => drawPic(b.id, true)));
         if (b.img) imgs.append(
           input('그림 너비', b.imgWidth, (v) => change(() => { node().imgWidth = +v; }, b.id + 'iw'), { type: 'range', min: 10, max: 100 }),
           button('그림 빼기', () => change(() => { node().img = ''; })),
@@ -737,6 +740,39 @@
     });
     showThumb();
   });
+
+  function openPicMenu(anchor, pick, id) {
+    menuFrom = anchor;
+    const item = (name, desc, fn) => {
+      const b = button(name, () => { closeMenu(); fn(); });
+      b.setAttribute('role', 'menuitem');
+      b.append(h('small', '', desc));
+      return b;
+    };
+    $('menu').replaceChildren(
+      item('그림 불러오기', '컴퓨터에 있는 그림 파일', () => pick.click()),
+      item('직접 만들기', '도형, 각, 좌표평면과 그래프 그리기', () => drawPic(id, false)),
+    );
+    $('menu').classList.remove('ctx');
+    const r = anchor.getBoundingClientRect();
+    placeMenu(r.left, r.bottom + 6);
+  }
+  // 문제에 넣을 그림을 그린다. again이면 넣어 둔 그림을 고친다
+  function drawPic(id, again) {
+    const old = again ? book.images[findNode(id).img] : null;
+    window.Draw.open({
+      dlg: $('dlg'), draw: old?.draw,
+      done: (im) => change(() => {
+        const b = findNode(id), key = uid();
+        if (!b) return;
+        // 그림판에서 보던 크기 그대로. 고칠 때는 조절해 둔 배율을 지킨다
+        const scale = old ? b.imgWidth / old.w : 100 / window.Draw.WIDTH;
+        book.images[key] = im;
+        b.img = key;
+        b.imgWidth = Math.min(100, Math.max(10, Math.round(im.w * scale)));
+      }),
+    });
+  }
 
   function addImage(file, blockId) {
     const rd = new FileReader();

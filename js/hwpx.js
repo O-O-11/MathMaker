@@ -373,8 +373,9 @@
       pic.src = im.src;
       await pic.decode();
       const c = document.createElement('canvas');
-      c.width = im.w; c.height = im.h;
-      c.getContext('2d').drawImage(pic, 0, 0, im.w, im.h);
+      const k = /svg/.test(im.src.slice(0, 20)) ? Math.max(1, 1600 / im.w) : 1; // 선 그림은 인쇄해도 또렷하게 크게 그린다
+      c.width = Math.round(im.w * k); c.height = Math.round(im.h * k);
+      c.getContext('2d').drawImage(pic, 0, 0, c.width, c.height);
       src = c.toDataURL('image/png');
     }
     return { ext, data: new Uint8Array(await (await fetch(src)).arrayBuffer()) };
