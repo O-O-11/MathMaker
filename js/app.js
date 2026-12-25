@@ -1188,19 +1188,50 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && timer) autosave(); });
   window.addEventListener('beforeunload', (e) => { if (timer) { autosave(); e.preventDefault(); } });
 
-  function saveFile() {
+  function download(blob, ext) {
     const a = h('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(exportBook())], { type: 'application/json' }));
-    a.download = (book.title.replace(/[\\/:*?"<>|]/g, '_').trim() || '문제집') + '.mathbook.json';
+    a.href = URL.createObjectURL(blob);
+    a.download = (book.title.replace(/[\\/:*?"<>|]/g, '_').trim() || '문제집') + ext;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  const saveFile = () => download(new Blob([JSON.stringify(exportBook())], { type: 'application/json' }), '.mathbook.json');
+  async function saveHwp() {
+    tell('한글 파일을 만드는 중…');
+    try {
+      const host = $('measure').appendChild(h('div')); // 조판에 쓰는 자리와 섞이지 않게 따로 둔다
+      try { download(await window.Hwpx.build(book, book.pages.map((p) => cache.get(p.id)), host), '.hwpx'); } finally { host.remove(); }
+      status('한글 파일을 저장했습니다');
+    } catch (err) {
+      console.error(err);
+      alert('한글 파일을 만들지 못했습니다.');
+    }
+  }
+  function openSaveMenu(anchor) {
+    const m = $('menu');
+    menuFrom = anchor;
+    const item = (name, desc, fn) => {
+      const b = button(name, () => { closeMenu(); fn(); });
+      b.setAttribute('role', 'menuitem');
+      b.append(h('small', '', desc));
+      return b;
+    };
+    m.replaceChildren(
+      item('PDF 파일 (.pdf)', '인쇄 창의 대상에서 "PDF로 저장"을 고르세요', () => $('pdf').click()),
+      item('한글 파일 (.hwpx)', '한글에서 글과 수식을 고칠 수 있음', saveHwp),
+      h('hr'),
+      item('문제집 파일 (.json)', '여기서 다시 열어 고칠 때 쓰는 파일. Ctrl+S', saveFile),
+    );
+    m.classList.remove('ctx');
+    const r = anchor.getBoundingClientRect();
+    placeMenu(r.left, r.bottom + 6);
   }
   function replaceBook(b) { change(() => { book = b; cur = b.pages[0].id; sel = null; }); }
 
   $('title').addEventListener('input', (e) => change(() => { book.title = e.target.value; }, 'title'));
   $('undo').addEventListener('click', undo);
   $('redo').addEventListener('click', redo);
-  for (const id of ['save', 'save2']) $(id).addEventListener('click', saveFile);
+  for (const id of ['save', 'save2']) $(id).addEventListener('click', () => openSaveMenu($(id)));
   $('open').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', async (e) => {
     const f = e.target.files[0];

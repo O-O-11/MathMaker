@@ -42,7 +42,7 @@ button.icon { display: grid; place-items: center; width: 34px; height: 32px; pad
 #menu { position: fixed; z-index: 20; width: 240px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px #1018282e; padding: 6px; }
 #menu[hidden] { display: none; }
 #menu button { display: block; width: 100%; text-align: left; border: 0; padding: 7px 10px; }
-#menu small { display: block; color: var(--muted); }
+#menu small { display: block; color: var(--muted); white-space: normal; word-break: keep-all; }
 #menu.ctx { width: 210px; }
 #menu.ctx button { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; }
 #menu .stages button { display: flex; align-items: center; gap: 9px; padding: 5px 10px; }
