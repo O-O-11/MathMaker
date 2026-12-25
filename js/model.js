@@ -12,12 +12,16 @@
     blank: { badge: '', name: '빈 페이지', desc: '블록을 직접 추가', perCol: 4 },
   };
 
+  // 단계마다 하나씩 두는 테마 색
+  const ACCENT = '#0f766e';
+  const eachStage = (fn) => Object.fromEntries(Object.keys(STAGES).map((k) => [k, fn(k)]));
+
   // 판형은 시판 도서 표기(220×297mm) 기준, 나머지는 조정 가능한 기본값
   const DEFAULT_SPEC = {
     width: 220, height: 297,
     top: 26, bottom: 18, inner: 18, outer: 16,
     colGap: 10, minGap: 6, fontSize: 9.5, lineHeight: 1.7,
-    accent: '#0f766e',
+    accents: eachStage(() => ACCENT),
   };
   const SPEC_LIMITS = {
     width: [100, 420], height: [100, 594], top: [15, 60], bottom: [12, 60],
@@ -99,7 +103,10 @@
     const num = (v, d, lo, hi) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : d);
     const spec = {};
     for (const k of Object.keys(SPEC_LIMITS)) spec[k] = num(raw.spec && raw.spec[k], DEFAULT_SPEC[k], ...SPEC_LIMITS[k]);
-    spec.accent = /^#[0-9a-f]{6}$/i.test(raw.spec && raw.spec.accent) ? raw.spec.accent : DEFAULT_SPEC.accent;
+    // 예전 파일은 색이 하나(accent)뿐이라 모든 단계에 그 색을 쓴다
+    const color = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
+    const one = color(raw.spec && raw.spec.accent, ACCENT);
+    spec.accents = eachStage((k) => color(raw.spec && raw.spec.accents && raw.spec.accents[k], one));
     const images = {};
     for (const [id, im] of Object.entries(raw.images || {})) {
       if (im && /^data:image\//.test(im.src) && im.w > 0 && im.h > 0) images[id] = { src: im.src, w: +im.w, h: +im.h };
@@ -148,5 +155,5 @@
     };
   }
 
-  window.Model = { STAGES, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, OBJECTS, newObject, uid, clone, newPage, nextTypeLabel, sampleBook, normalize };
+  window.Model = { STAGES, ACCENT, eachStage, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, OBJECTS, newObject, uid, clone, newPage, nextTypeLabel, sampleBook, normalize };
 })();

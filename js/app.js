@@ -1,7 +1,7 @@
 /* 편집기 동작 */
 (function () {
   'use strict';
-  const { STAGES, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, OBJECTS, newObject, uid, clone, newPage, nextTypeLabel, sampleBook, normalize } = window.Model;
+  const { STAGES, ACCENT, eachStage, DEFAULT_SPEC, SPEC_LIMITS, MAKERS, OBJECTS, newObject, uid, clone, newPage, nextTypeLabel, sampleBook, normalize } = window.Model;
   const { renderPage, paint, h } = window.Render;
   const Rich = window.Rich;
   const $ = (id) => document.getElementById(id);
@@ -69,7 +69,7 @@
     if (!book.pages.some((p) => p.id === cur)) cur = book.pages[0].id;
     if (sel && !node()) sel = null;
     typeset();
-    paintUi(book.spec.accent);
+    paintUi(book.spec.accents[page().stage]);
     drawThumbs();
     if (live) syncSheet(); else drawSheet();
     if (withPanel) drawPanel();
@@ -828,7 +828,7 @@
 
   /* ---------- 테마 색 ---------- */
   const THEMES = {
-    청록: DEFAULT_SPEC.accent, 초록: '#15803d', 하늘: '#0369a1', 파랑: '#1d4ed8', 남색: '#1e3a8a', 보라: '#6d28d9',
+    청록: ACCENT, 초록: '#15803d', 하늘: '#0369a1', 파랑: '#1d4ed8', 남색: '#1e3a8a', 보라: '#6d28d9',
     자주: '#a21caf', 분홍: '#be185d', 빨강: '#b91c1c', 주황: '#c2410c', 갈색: '#854d0e', 회색: '#374151',
   };
   // 편집기 화면은 흰 글자가 읽히도록 너무 밝은 색을 어둡게 해서 쓴다
@@ -842,11 +842,20 @@
   function openThemeMenu() {
     const m = $('menu');
     menuFrom = $('theme');
-    const now = () => book.spec.accent.toLowerCase();
+    let stage = page().stage; // 색을 바꿀 단계
+    const now = () => book.spec.accents[stage];
     const set = (v) => {
-      if (v !== now()) change(() => { book.spec.accent = v; });
+      if (v !== now()) change(() => { book.spec.accents[stage] = v; });
       mark();
     };
+    const list = h('div', 'stages');
+    for (const [k, s] of Object.entries(STAGES)) {
+      const b = button('', () => { stage = k; mark(); });
+      b.dataset.k = k;
+      b.setAttribute('role', 'menuitemradio');
+      b.append(h('i'), s.name);
+      list.append(b);
+    }
     const dots = h('div', 'swatches');
     for (const [name, v] of Object.entries(THEMES)) {
       const b = button('', () => set(v));
@@ -859,20 +868,32 @@
     pick.type = 'color';
     // 고르는 동안은 색만 미리 보이고, 다 고르면 한 번에 저장한다
     pick.addEventListener('input', () => {
-      paintUi(pick.value);
-      document.querySelectorAll('.page').forEach((e) => paint(e, pick.value));
+      if (stage === page().stage) paintUi(pick.value);
+      document.querySelectorAll(`.page[data-stage="${stage}"]`).forEach((e) => paint(e, pick.value));
     });
     pick.addEventListener('change', () => set(pick.value));
     own.append(pick);
+    const all = button('모든 단계에 이 색 쓰기', () => {
+      const v = now();
+      change(() => { book.spec.accents = eachStage(() => v); });
+      mark();
+    });
+    all.setAttribute('role', 'menuitem');
     const mark = () => {
       pick.value = now();
+      for (const b of list.children) {
+        b.setAttribute('aria-checked', b.dataset.k === stage);
+        b.firstChild.style.background = book.spec.accents[b.dataset.k];
+      }
       for (const b of dots.children) b.setAttribute('aria-checked', b.dataset.c === now());
+      all.disabled = Object.values(book.spec.accents).every((v) => v === now());
     };
     mark();
-    m.replaceChildren(dots, own);
+    m.replaceChildren(list, h('hr'), dots, own, h('hr'), all);
     m.classList.remove('ctx');
     const r = $('theme').getBoundingClientRect();
     placeMenu(r.left, r.bottom + 6);
+    list.querySelector('[aria-checked=true]').focus();
   }
   $('theme').addEventListener('click', openThemeMenu);
 

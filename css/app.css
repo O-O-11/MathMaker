@@ -45,6 +45,9 @@ button.icon { display: grid; place-items: center; width: 34px; height: 32px; pad
 #menu small { display: block; color: var(--muted); }
 #menu.ctx { width: 210px; }
 #menu.ctx button { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; }
+#menu .stages button { display: flex; align-items: center; gap: 9px; padding: 5px 10px; }
+#menu .stages button[aria-checked=true] { background: #e9edf1; font-weight: 700; }
+#menu .stages i { width: 14px; height: 14px; border-radius: 50%; }
 #menu .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 6px; }
 #menu .swatches button { width: 30px; height: 30px; padding: 0; border-radius: 50%; }
 #menu .swatches button:hover { background: var(--c); }

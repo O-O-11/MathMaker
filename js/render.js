@@ -1,7 +1,7 @@
 /* 페이지 조판: 블록을 2단에 배치하고 문제 간격을 계산한다 */
 (function () {
   'use strict';
-  const { STAGES, DEFAULT_SPEC } = window.Model;
+  const { STAGES, ACCENT } = window.Model;
   const MM = 96 / 25.4;
 
   function h(tag, cls, text) {
@@ -166,7 +166,7 @@
   // 테마 색을 지면에 입힌다. 핵심 설명 상자는 기본 테마에서만 정해 둔 연한 초록
   function paint(el, color) {
     el.style.setProperty('--accent', color);
-    el.style.setProperty('--tip', color.toLowerCase() === DEFAULT_SPEC.accent ? 'rgb(134 214 160 / 50%)' : `color-mix(in srgb, ${color} 18%, #fff)`);
+    el.style.setProperty('--tip', color === ACCENT ? 'rgb(134 214 160 / 50%)' : `color-mix(in srgb, ${color} 18%, #fff)`);
   }
 
   /* 화면 밖 host에서 실제 크기로 조판. 반환한 el은 복제해서 쓴다 */
@@ -178,7 +178,8 @@
     const el = h('div', 'page ' + (odd ? 'odd' : 'even'));
     const st = el.style;
     st.width = s.width + 'mm'; st.height = s.height + 'mm';
-    paint(el, s.accent);
+    el.dataset.stage = page.stage;
+    paint(el, s.accents[page.stage]);
     st.setProperty('--top', s.top + 'mm'); st.setProperty('--bottom', s.bottom + 'mm');
     st.setProperty('--left', (odd ? s.inner : s.outer) + 'mm');
     st.setProperty('--right', (odd ? s.outer : s.inner) + 'mm');
