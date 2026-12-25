@@ -83,17 +83,40 @@
   });
 
   /* ---------- 도형 → SVG ---------- */
-  // 소문자 변수만 기울이고 단위와 점 이름은 바로 세운다. ^ 와 _ 는 위첨자, 아래첨자
-  function label(s, x, y, z, color, anchor) {
-    const span = (t, up) => t.split(/(cm|mm|km|sin|cos|tan|log|[a-z])/).filter(Boolean).map((q) => `<tspan${/^[a-z]$/.test(q) ? ' font-style="italic"' : ''}${up ? ` font-size="${f1(z * 0.68)}"` : ''}>${esc(q)}</tspan>`).join('');
-    let body = '', back = 0;
-    for (const m of s.matchAll(/([\^_])(?:\{([^}]*)\}|(.))|([^\^_]+|[\^_])/g)) {
-      const dy = m[1] ? (m[1] === '^' ? -0.38 : 0.22) * z : 0;
-      const t = m[1] ? span(m[2] ?? m[3], true) : span(m[4]);
-      body += t.replace('<tspan', `<tspan dy="${f1(dy - back)}"`);
-      if (t) back = dy;
+  // 문제 속 수식과 같은 글꼴, 같은 모양. 영문자는 기울이고 숫자, 단위, 함수 이름은 바로 세운다. ^ 와 _ 는 위첨자, 아래첨자
+  const MAIN = "KaTeX_Main, 'Times New Roman', Batang, 'AppleMyungjo', serif", ITALIC = "KaTeX_Math, 'Times New Roman', serif";
+  function label(s, x, y, z0, color, anchor) {
+    const z = f1(z0 * 1.08); // 지면의 수식도 본문보다 이만큼 크다
+    const parts = []; // { t, it, up, dy }
+    for (const m of s.replace(/-/g, '−').replace(/ *([=<>≤≥≠]) */g, '$1').matchAll(/([\^_])(?:\{([^}]*)\}|(.))|([^\^_]+|[\^_])/gu)) {
+      const up = !!m[1], dy = up ? (m[1] === '^' ? -0.4 : 0.2) * z : 0;
+      for (const t of (m[2] ?? m[3] ?? m[4]).split(/(cm|mm|km|sin|cos|tan|log|ln|[a-zA-Zα-ω]|[+−×÷=<>≤≥≠])/)) if (t) parts.push({ t, up, dy, it: /^[a-zA-Zα-ω]$/.test(t) });
     }
-    return `<text x="${f1(x)}" y="${f1(y + z * 0.34)}" font-size="${z}" fill="${color}" text-anchor="${anchor || 'middle'}" font-family="'Times New Roman', Batang, 'AppleMyungjo', serif" xml:space="preserve">${body}</text>`;
+    let back = 0, space = 0;
+    const body = parts.map((q, i) => {
+      // 두 항 사이의 연산 기호는 양옆을 띄운다. 맨 앞의 음수 부호나 첨자 안은 붙인다
+      const prev = parts[i - 1], op = !q.up && /^[+−×÷=<>≤≥≠]$/.test(q.t) && prev && parts[i + 1] && !/[(,=<>≤≥≠+−×÷]\s*$/.test(prev.up ? 'a' : prev.t);
+      const dx = (op && !/\s$/.test(prev.t) ? 0.24 : 0) + (q.t.startsWith(' ') ? 0 : space);
+      space = op ? 0.24 : 0;
+      const out = `<tspan${dx ? ` dx="${f1(dx * z)}"` : ''}${q.dy !== back ? ` dy="${f1(q.dy - back)}"` : ''}${q.it ? ` font-family="${ITALIC}" font-style="italic"` : ''}${q.up ? ` font-size="${f1(z * 0.7)}"` : ''}>${esc(q.t)}</tspan>`;
+      back = q.dy;
+      return out;
+    }).join('');
+    return `<text x="${f1(x)}" y="${f1(y + z0 * 0.34)}" font-size="${z}" fill="${color}" text-anchor="${anchor || 'middle'}" font-family="${MAIN}" xml:space="preserve">${body}</text>`;
+  }
+  // 도형 목록 → 지면에 넣을 그림 주소. 글꼴은 쓰는 것만 담는다
+  function imageOf(shapes, box, w, ht) {
+    const inner = shapes.map(svgOf).join(''), F = window.MathFonts;
+    const face = (name, key, st) => `@font-face{font-family:KaTeX_${name};font-style:${st};src:url(data:font/woff2;base64,${F[key]}) format("woff2")}`;
+    const css = (inner.includes('<text') ? face('Main', 'Main', 'normal') : '') + (inner.includes('KaTeX_Math') ? face('Math', 'Math', 'italic') : '');
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${ht}" viewBox="${box}">${css ? `<style>${css}</style>` : ''}${inner}</svg>`);
+  }
+  // 예전 글꼴로 저장된 그림을 같은 자리, 같은 크기로 다시 그린다
+  function refresh(im) {
+    if (!im.src.startsWith('data:image/svg+xml') || im.src.includes('KaTeX_Main')) return im.src;
+    let box;
+    try { box = / viewBox="([-\d. ]+)"/.exec(decodeURIComponent(im.src))?.[1]; } catch (e) { /* 그대로 둔다 */ }
+    return box ? imageOf(im.draw, box, im.w, im.h) : im.src;
   }
   function arrow(from, to, w, c) {
     const L = dist(from, to) || 1, ux = (to[0] - from[0]) / L, uy = (to[1] - from[1]) / L, a = 6 + w * 2.2, b = a * 0.38;
@@ -371,8 +394,8 @@
       else if (k === 'ok') {
         pts = null; cur = -1; paint();
         const b = body.getBBox(), pad = 4, w = Math.ceil(b.width + pad * 2), ht = Math.ceil(b.height + pad * 2);
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${ht}" viewBox="${f1(b.x - pad)} ${f1(b.y - pad)} ${w} ${ht}">${shapes.map(svgOf).join('')}</svg>`;
-        const out = { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), w, h: ht, draw: clean(shapes) };
+        const list = clean(shapes);
+        const out = { src: imageOf(list, `${f1(b.x - pad)} ${f1(b.y - pad)} ${w} ${ht}`, w, ht), w, h: ht, draw: list };
         close();
         done(out);
       }
@@ -383,7 +406,9 @@
     dlg.showModal();
     q(`[data-tool=${tool}]`).focus();
     paint(); fields();
+    // 수식이 없는 문제집이면 글꼴을 아직 받지 않았을 수 있다
+    Promise.all([document.fonts.load('16px KaTeX_Main'), document.fonts.load('italic 16px KaTeX_Math')]).then(() => { if (dlg.contains(root) && !drag) paint(); }, () => {});
   }
 
-  window.Draw = { open, clean, compile, WIDTH: W };
+  window.Draw = { open, clean, refresh, compile, WIDTH: W };
 })();

@@ -65,6 +65,7 @@
 | `js/hwpx.js` | 한글 문서(.hwpx) 만들기 |
 | `js/hwpxin.js` | 한글 문서(.hwpx) 불러오기 |
 | `js/draw.js` | 그림 만들기 창 |
+| `js/mathfonts.js` | 그림 안에 담는 수식 글꼴 |
 | `js/icons.js` | 도구 모음 그림 |
 | `js/app.js` | 편집기 동작, 저장, 인쇄 |
 | `css/page.css` | 지면 디자인과 인쇄 스타일 |
