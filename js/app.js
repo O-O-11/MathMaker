@@ -874,6 +874,7 @@
     pick.addEventListener('change', () => set(pick.value));
     own.append(pick);
     const all = button('모든 단계에 이 색 쓰기', () => {
+      if (!confirm('모든 페이지에 이 색을 적용하시겠습니까?')) return;
       const v = now();
       change(() => { book.spec.accents = eachStage(() => v); });
       mark();
