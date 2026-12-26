@@ -17,8 +17,13 @@
   const A = '\uE000', Z = '\uE001', ZW = '\u200B'; // 커서 시작/끝 표시, 폭 없는 공백
   const TOKEN = /⟦=([lcrj])⟧|⟦([^⟦⟧]*)⟧|\$\$([^$⟦⟧]+)\$\$|\$([^$\n⟦⟧]+)\$|\*\*([^*\n⟦⟧]+)\*\*|⟪([id])(?:;([^:⟪⟫]*))?:([^⟪⟫]*)⟫|\n/g;
 
+  // 글 속의 ⟦⟧⟪⟫ 는 서식 표시와 헷갈리지 않게 저장할 때 쓰이지 않는 부호로 바꿔 둔다
+  const MARKS = '⟦⟧⟪⟫', SAFE = '\uFDD0\uFDD1\uFDD2\uFDD3';
+  const hide = (s) => s.replace(/[⟦⟧⟪⟫]/g, (c) => SAFE[MARKS.indexOf(c)]);
+  const show = (s) => s.replace(/[\uFDD0-\uFDD3]/g, (c) => MARKS[SAFE.indexOf(c)]);
+
   // 서식 표시를 뺀 글자만
-  const plain = (s) => s.replace(/⟦[^⟦⟧]*⟧/g, '').replace(/[\uE000\uE001\u200B]/g, '');
+  const plain = (s) => show(s.replace(/⟦[^⟦⟧]*⟧/g, '').replace(/[\uE000\uE001\u200B]/g, ''));
   const isEmpty = (s) => !plain(s).trim();
 
   const KOPT = { throwOnError: false, strict: false, errorColor: '#d32f2f', trust: (c) => c.command === '\\htmlData' };
@@ -92,7 +97,7 @@
       into = p;
       if (attrs) p.append(into = styled(attrs));
     };
-    const text = (t) => { if (t) into.append(t); };
+    const text = (t) => { if (t) into.append(show(t)); };
     open();
     let last = 0, m;
     TOKEN.lastIndex = 0;
@@ -105,7 +110,7 @@
         attrs = m[2] === '/' ? '' : m[2];
         into = p;
         if (attrs) p.append(into = styled(attrs));
-      } else if (m[5] != null) { const b = styled('b1'); b.append(m[5]); into.append(b); }
+      } else if (m[5] != null) { const b = styled('b1'); b.append(show(m[5])); into.append(b); }
       else if (m[6]) into.append(mathEl(m[8], m[6] === 'd', true, null, m[7]));
       else into.append(mathEl(m[3] != null ? m[3].replace(/\n/g, ' ') : m[4], m[3] != null));
     }
@@ -174,7 +179,7 @@
       if (range.startContainer === node && range.startOffset === off) emit(A, st, true);
       if (!range.collapsed && range.endContainer === node && range.endOffset === off) emit(Z, st, true);
     };
-    const clean = (t) => t.replace(/[⟦⟧⟪⟫\u200B\uE000\uE001]/g, '').replace(/\u00a0/g, ' ').replace(/\r?\n/g, ' ');
+    const clean = (t) => hide(t).replace(/[\u200B\uE000\uE001]/g, '').replace(/\u00a0/g, ' ').replace(/\r?\n/g, ' ');
     const walk = (node, st) => {
       if (node.nodeType === 3) {
         const t = node.data;
@@ -264,5 +269,5 @@
     return n !== root.querySelectorAll('.math').length;
   }
 
-  window.Rich = { FONTS, firstFamily, fontKey, plain, isEmpty, mathEl, modernize, texToHwp, fill, read, outside, restore, needsFill };
+  window.Rich = { FONTS, firstFamily, fontKey, plain, hide, isEmpty, mathEl, modernize, texToHwp, fill, read, outside, restore, needsFill };
 })();

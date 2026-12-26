@@ -15,6 +15,7 @@
     concept: '<path d="M7 4h14v16H7"/><path class="a" d="M4 4v16M11 9h6"/><path d="M11 13h6M11 16h4"/>',
     text: '<path d="M4 5h16M4 9.5h16M4 14h16M4 18.5h9"/>',
     eq: '<path class="a" d="M3 13h3l3 7 4-16h8"/><path d="m14 11 5 6M19 11l-5 6"/>',
+    chars: '<path class="a" d="M4 20h5.5v-2.6a7.5 7.5 0 1 1 5 0V20H20"/>',
     image: '<path d="M3 4h18v16H3z"/><path class="a" d="m3 17 5-6 4 5 3-3 6 6"/><circle cx="16" cy="8.5" r="1.5"/>',
     pen: '<path d="M4 20h16"/><path class="a" d="m5 16 1-4L16 3l3 3-10 9z"/>',
     box: '<path d="M3 5h18v14H3z"/><path class="a" d="M8 9h8M12 9v7"/>',

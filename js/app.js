@@ -114,8 +114,9 @@
     if (list.length !== box.children.length || list.some((e, i) => box.children[i] !== e)) box.replaceChildren(...list);
   }
 
-  // 한글 조합 중이거나 수식 창이 열려 있으면 커서 자리를 지키려고 다시 그리기를 미룬다
-  const holding = () => composing || $('eqdlg').open;
+  // 한글 조합 중이거나 수식 창, 문자표가 열려 있으면 커서 자리를 지키려고 다시 그리기를 미룬다
+  let picking = false; // 문자표가 열려 있음
+  const holding = () => composing || picking || $('eqdlg').open;
   function drawSheet() {
     if (holding() && $('sheet').firstChild) { redrawLater = true; return; }
     const r = cache.get(cur);
@@ -154,7 +155,7 @@
   /* 입력 중에는 커서가 있는 블록을 그대로 두고 나머지만 새 조판에 맞춘다.
      한글 조합 중에 DOM을 갈아 끼우면 글자가 깨지기 때문이다 */
   function syncSheet() {
-    if ($('eqdlg').open) { redrawLater = true; return; }
+    if (picking || $('eqdlg').open) { redrawLater = true; return; }
     const live = $('sheet').firstChild, now = cache.get(cur).el;
     const act = activeEd()?.closest('.blk, .obj');
     const ids = (root, q) => [...root.querySelectorAll(q)].map((c) => [...c.children].map((e) => e.dataset.id).join()).join('|');
@@ -445,6 +446,32 @@
     chordAt = -1e9;
     editMath(null, true);
   }, true);
+
+  /* ---------- 문자표 (창은 chars.js) ---------- */
+  function openChars() {
+    if (composing) document.activeElement.blur(); // 조합 중이던 한글을 먼저 확정
+    const ed = edAtCaret();
+    if (!ed) { tell('문자를 넣을 글을 먼저 클릭하세요.'); return; }
+    const range = Rich.outside(lastRange);
+    picking = true;
+    window.CharMap.open({
+      dlg: $('dlg'),
+      done(t) {
+        picking = false;
+        ed.focus({ preventScroll: true });
+        const s = getSelection();
+        s.removeAllRanges(); s.addRange(range);
+        if (t) { lastKey = ''; document.execCommand('insertText', false, t); lastKey = ''; }
+        if (redrawLater) drawSheet();
+      },
+    });
+  }
+  $('chars').addEventListener('click', openChars);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'F10' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    if (!e.repeat && !$('dlg').open && !$('eqdlg').open) openChars();
+  });
 
   /* ---------- 도구 모음 탭 ---------- */
   const TABS = [...$('tabs').children];

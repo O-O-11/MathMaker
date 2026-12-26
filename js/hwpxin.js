@@ -101,7 +101,7 @@
 
   /* 문단들 → 저장용 문자열. base와 같은 모양은 적지 않는다 */
   function toRich(paras, base) {
-    const clean = (s) => s.replace(/[⟦⟧⟪⟫\u200B\uE000\uE001]/g, '').replace(/\t/g, '  ');
+    const clean = (s) => window.Rich.hide(s).replace(/[\u200B\uE000\uE001]/g, '').replace(/\t/g, '  ');
     const lines = [];
     for (const p of paras) {
       const its = p.items.filter((i) => i.t != null || i.eq);
