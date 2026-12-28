@@ -11,6 +11,7 @@
 .math.sans .mathnormal { font-style: italic; }
 .page .math-display { display: block; margin: 1.5mm 0; }
 .page .katex-display { margin: 0; }
+.page .katex-display > .katex { white-space: normal; } /* 별도 줄 수식도 단보다 길면 줄을 바꾼다 */
 .ed { outline: none; min-width: 0; }
 .p { min-height: 1em; }
 .ed.placeholder { position: relative; }

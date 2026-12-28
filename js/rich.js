@@ -27,6 +27,40 @@
   const isEmpty = (s) => !plain(s).trim();
 
   const KOPT = { throwOnError: false, strict: false, errorColor: '#d32f2f', trust: (c) => c.command === '\\htmlData' };
+  /* 긴 수식이 글처럼 줄 끝에서 끊겨 다음 줄로 이어지게 한다.
+     KaTeX는 맨 바깥의 연산자 뒤에서만 끊으므로, 괄호나 묶음 안의 연산자 뒤, 쉼표 뒤, 곱해진 괄호 사이에서도 조각을 나눈다.
+     분수, 근호, 첨자, 행렬 안은 끊지 않는다 */
+  function loosen(root) {
+    const is = (e, c) => !!e && e.classList.contains(c);
+    const flat = (e) => {
+      const kids = [...e.children];
+      const open = /^(mord|minner)$/.test(e.className) && !e.getAttribute('style') && kids.length > 1 && kids.length === e.childNodes.length
+        && !kids.some((k) => k.matches('.mfrac, .nulldelimiter, .vlist-t, .mtable, .hide-tail'));
+      return open ? kids.flatMap(flat) : [e];
+    };
+    for (const base of root.querySelectorAll('.katex-html > .katex-base')) {
+      const strut = base.firstElementChild;
+      if (!is(strut, 'katex-strut')) continue;
+      const list = [...base.children].slice(1).flatMap(flat), parts = [[]];
+      list.forEach((e, i) => {
+        parts[parts.length - 1].push(e);
+        const next = list[i + 1];
+        if (!next || is(next, 'mspace') || is(next, 'msupsub')) return;
+        let j = i; // 바로 앞의 띄어쓰기와 첨자를 건너뛴 글자
+        while (j > 0 && (is(list[j], 'mspace') || is(list[j], 'msupsub'))) j--;
+        const e0 = list[j];
+        if (is(e0, 'mbin') || is(e0, 'mrel') || is(e0, 'mpunct') || (is(e0, 'mclose') && is(next, 'mopen'))) parts.push([]);
+      });
+      if (parts.length < 2) continue;
+      base.replaceWith(...parts.map((p) => {
+        const b = document.createElement('span');
+        b.className = base.className;
+        b.append(strut.cloneNode(true), ...p);
+        return b;
+      }));
+    }
+  }
+
   // edit: 편집 창용. 빈 칸을 보이고 조각마다 원문 위치를 붙인다
   function mathEl(src, display, hwp, edit, attrs) {
     const tex = hwp ? window.HwpEq.convert(src, edit ? { slots: true, mark: true, ...edit } : null) : src;
@@ -43,6 +77,7 @@
     }
     s.title = '두 번 클릭해 수식 고치기';
     window.katex.render(display ? tex : '\\displaystyle ' + tex, s, { ...KOPT, displayMode: !!display });
+    if (!edit) loosen(s);
     return s;
   }
 
