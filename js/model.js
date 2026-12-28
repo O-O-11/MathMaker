@@ -100,7 +100,9 @@
   function normalize(raw) {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.pages)) throw new Error('문제집 파일 형식이 아닙니다.');
     const str = (v) => (typeof v === 'string' ? v : '');
-    const rich = (v) => window.Rich.modernize(str(v)); // 예전 LaTeX 수식을 한글 수식으로
+    // 예전에는 Tab이 띄어쓰기 4칸이었다. 한 번만 진짜 탭으로 바꾼다
+    const tabbed = (t) => (raw.tabs ? t : t.replace(/⟪[^⟫]*⟫|(?<! )(?: {4})+(?! )/g, (x) => (x[0] === ' ' ? '\t'.repeat(x.length / 4) : x)));
+    const rich = (v) => tabbed(window.Rich.modernize(str(v))); // 예전 LaTeX 수식을 한글 수식으로
     const num = (v, d, lo, hi) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : d);
     const spec = {};
     for (const k of Object.keys(SPEC_LIMITS)) spec[k] = num(raw.spec && raw.spec[k], DEFAULT_SPEC[k], ...SPEC_LIMITS[k]);
@@ -158,7 +160,7 @@
     // 버전 1은 시작 쪽 기본값이 2였다. 그 값이 그대로 저장된 문제집은 1쪽으로 바로잡는다
     const startPage = raw.version === 1 && raw.startPage === 2 ? 1 : raw.startPage;
     return {
-      version: 2, title: str(raw.title) || '새 수학 문제집',
+      version: 2, tabs: 1, title: str(raw.title) || '새 수학 문제집',
       startNo: Math.round(num(raw.startNo, 1, 1, 9999)), startPage: Math.round(num(startPage, 1, 1, 9999)),
       spec, images, pages: pages.length ? pages : [newPage('B')],
     };

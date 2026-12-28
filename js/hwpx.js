@@ -136,11 +136,17 @@
         const al = { center: 'CENTER', right: 'RIGHT', justify: 'JUSTIFY', left: 'LEFT' }[p.style.textAlign];
         const f = al ? { ...fmt, align: al } : { ...fmt };
         let runs = '';
-        const cut = (g) => { if (runs) { out.push({ runs, fmt: g || f }); runs = ''; } };
+        const cut = (g) => {
+          if (!runs) return;
+          // 탭 자리는 화면과 같이 본문 글자 두 개 너비마다
+          const tabs = runs.includes('<hp:tab ') ? { tabs: Array.from({ length: 20 }, (_, i) => [Math.round((i + 1) * this.base.z * 200), 'LEFT']) } : null;
+          out.push({ runs, fmt: { ...(g || f), ...tabs } });
+          runs = '';
+        };
         const n0 = out.length;
         const walk = (node, st) => {
           for (const c of node.childNodes) {
-            if (c.nodeType === 3) runs += this.text(st, c.data.replace(/\u200B/g, ''));
+            if (c.nodeType === 3) c.data.replace(/\u200B/g, '').split('\t').forEach((t, i) => { runs += (i ? this.tab(st) : '') + this.text(st, t); });
             else if (c.classList.contains('math')) {
               const q = this.equation(c, st);
               if (c.classList.contains('math-display')) { cut(); runs = q; cut({ ...f, align: 'CENTER' }); } else runs += q;

@@ -330,8 +330,8 @@
     document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\r/g, ''));
   });
   SH.addEventListener('drop', (e) => { if (e.target.closest('.ed')) e.preventDefault(); });
-  // 커서만 있으면 그 자리에 빈칸을 넣고, 여러 글자를 골랐거나 Shift+Tab이면 고른 줄들의 맨 앞을 밀거나 당긴다
-  const INDENT = '    ';
+  // 커서만 있으면 그 자리에 탭을 넣고, 여러 글자를 골랐거나 Shift+Tab이면 고른 줄들의 맨 앞을 밀거나 당긴다
+  const INDENT = '\t'; // 너비는 page.css의 tab-size
   function indent(ed, out) {
     const r = rangeIn(ed);
     if (!r) return;
@@ -342,7 +342,7 @@
       const a = lines.findIndex((l) => l.includes('\uE000')), z = Math.max(a, lines.findIndex((l) => l.includes('\uE001')));
       if (a < 0) return;
       for (let i = a; i <= z; i++) lines[i] = out
-        ? lines[i].replace(/^((?:⟦[^⟦⟧]*⟧|[\uE000\uE001])*) {1,4}/, '$1')
+        ? lines[i].replace(/^((?:⟦[^⟦⟧]*⟧|[\uE000\uE001])*)(?:\t| {1,4})/, '$1')
         : lines[i].replace(/^(⟦=[lcrj]⟧)?/, (m) => m + INDENT);
       Rich.fill(ed, lines.join('\n'));
       Rich.restore(ed, back);
@@ -1288,7 +1288,7 @@
     try {
       const { n, im } = JSON.parse(raw);
       // 파일을 열 때와 같은 검사를 거친다
-      const p = normalize({ images: im ? { [n.img]: im } : {}, pages: [n.type === 'object' ? { objects: [n] } : { blocks: [n] }] });
+      const p = normalize({ tabs: 1, images: im ? { [n.img]: im } : {}, pages: [n.type === 'object' ? { objects: [n] } : { blocks: [n] }] });
       v = { n: p.pages[0].objects[0] || p.pages[0].blocks[0], images: p.images };
     } catch (err) { return true; }
     if (!v.n) return true;

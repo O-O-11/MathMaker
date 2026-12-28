@@ -3,6 +3,7 @@
   position: relative; overflow: hidden; background: #fff; color: #1a1a1a;
   font-family: 'Noto Serif KR Variable', 'Batang', 'AppleMyungjo', serif;
   word-break: keep-all; overflow-wrap: anywhere; text-align: left;
+  tab-size: 2em; /* 본문 글자 두 개 너비마다 탭 자리. 글꼴이나 크기를 바꾼 글에서도 같다 */
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
 .page *, .page *::before { box-sizing: border-box; }

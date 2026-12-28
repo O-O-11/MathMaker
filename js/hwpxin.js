@@ -101,7 +101,7 @@
 
   /* 문단들 → 저장용 문자열. base와 같은 모양은 적지 않는다 */
   function toRich(paras, base) {
-    const clean = (s) => window.Rich.hide(s).replace(/[\u200B\uE000\uE001]/g, '').replace(/\t/g, '  ');
+    const clean = (s) => window.Rich.hide(s).replace(/[\u200B\uE000\uE001]/g, '');
     const lines = [];
     for (const p of paras) {
       const its = p.items.filter((i) => i.t != null || i.eq);
@@ -353,7 +353,7 @@
       if (b.space != null) b.space = b.space ? Math.round((toMm(b.space) - window.Render.baseGap(b, meta.spec)) * 10) / 10 : 0;
     }
     const title = all(hpf, 'title')[0]?.textContent.trim();
-    const raw = { version: 2, title: title || '', images, pages: pages.filter((p) => meta || p.blocks.length || p.objects.length) };
+    const raw = { version: 2, tabs: 1, title: title || '', images, pages: pages.filter((p) => meta || p.blocks.length || p.objects.length) };
     Object.assign(raw, meta ? { spec: meta.spec, startNo: meta.startNo, startPage: meta.startPage } : { spec: book0.spec });
     if (!raw.pages.length) raw.pages = [{ stage: 'B', blocks: [] }];
     return { raw, meta: !!meta, lost };
