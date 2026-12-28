@@ -244,7 +244,7 @@
       }
       const isBlock = node !== root && /^(DIV|P|LI|H\d)$/.test(node.tagName);
       if (isBlock) {
-        if (pending || line.runs.length) newLine();
+        if (pending || line.runs.some((r) => /[^\uE000\uE001]/.test(r.t))) newLine(); // 커서 표시만 있으면 아직 빈 줄
         const a = Object.keys(ALIGN).find((k) => ALIGN[k] === node.style.textAlign);
         if (a) line.align = a;
       }

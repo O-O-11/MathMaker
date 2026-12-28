@@ -280,8 +280,15 @@
   });
   SH.addEventListener('keydown', (e) => {
     const ed = e.target.closest('.ed');
-    if (!ed || e.isComposing) return;
+    if (!ed) return;
     const f = ed.dataset.f;
+    // 여러 줄을 쓰는 글에서 Tab은 들여쓰기. 한 줄짜리 칸과 표에서는 다음 칸으로 간다
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && !/^(choices|cells|label$|title$)/.test(f)) {
+      e.preventDefault();
+      if (e.isComposing) setTimeout(() => indent(ed, e.shiftKey)); else indent(ed, e.shiftKey); // 조합 중이던 한글을 먼저 확정
+      return;
+    }
+    if (e.isComposing) return;
     if (e.key === 'Tab') {
       const all = [...SH.querySelectorAll('.ed')];
       const n = all[all.indexOf(ed) + (e.shiftKey ? -1 : 1)];
@@ -303,6 +310,26 @@
     document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\r/g, ''));
   });
   SH.addEventListener('drop', (e) => { if (e.target.closest('.ed')) e.preventDefault(); });
+  // 커서만 있으면 그 자리에 빈칸을 넣고, 여러 글자를 골랐거나 Shift+Tab이면 고른 줄들의 맨 앞을 밀거나 당긴다
+  const INDENT = '    ';
+  function indent(ed, out) {
+    const r = rangeIn(ed);
+    if (!r) return;
+    lastKey = '';
+    if (r.collapsed && !out) document.execCommand('insertText', false, INDENT);
+    else {
+      const back = isBackward(), lines = Rich.read(ed, r).split('\n');
+      const a = lines.findIndex((l) => l.includes('\uE000')), z = Math.max(a, lines.findIndex((l) => l.includes('\uE001')));
+      if (a < 0) return;
+      for (let i = a; i <= z; i++) lines[i] = out
+        ? lines[i].replace(/^((?:⟦[^⟦⟧]*⟧|[\uE000\uE001])*) {1,4}/, '$1')
+        : lines[i].replace(/^(⟦=[lcrj]⟧)?/, (m) => m + INDENT);
+      Rich.fill(ed, lines.join('\n'));
+      Rich.restore(ed, back);
+      commitEd(ed);
+    }
+    lastKey = '';
+  }
   function putText(ed, r, src) {
     if (/^choices|^label$|^title$/.test(ed.dataset.f)) src = src.replace(/\n(⟦=[lcrj]⟧)?/g, ' ');
     if (!Rich.replaceRange(ed, r, src)) return;
