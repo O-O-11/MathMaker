@@ -74,7 +74,7 @@
 .pb-after { margin-top: 2mm; }
 .pb-after.placeholder { font-size: .75em; line-height: 1.3; margin: 1mm 0 -1mm; } /* 비어 있으면 자리를 거의 차지하지 않게 */
 .pb-box-title { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); background: #fff; padding: 0 1.5mm; line-height: 1.2; white-space: nowrap; }
-.pb-sol { margin-top: 3mm; padding-top: 1.6mm; border-top: .2mm dashed var(--accent); font-size: .9em; }
+.pb-sol { margin-top: 3mm; padding-top: 1.6mm; border-top: .2mm dashed var(--accent); font-size: calc(7.5em / 9.5); }
 .pb-sol-title { float: left; margin-right: 1.6mm; font-weight: 700; color: var(--accent); }
 .pb-sol-text.placeholder { display: flow-root; }
 .pb-choices { display: grid; gap: 1mm 0; margin-top: 2mm; }

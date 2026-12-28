@@ -295,7 +295,7 @@
         }
       }
       if (b.showSol) {
-        const st = { z: z * 0.9 }, list = this.rich(b.sol, st);
+        const st = { z: z * 7.5 / 9.5 }, list = this.rich(b.sol, st);
         if (!list.length) list.push({ runs: '' });
         list[0] = { runs: this.text(ui({ ...st, b: 1, c: accent }), '[해설] ') + list[0].runs, fmt: { ...list[0].fmt, prev: mm(3) } };
         out.push(...list);

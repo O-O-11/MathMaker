@@ -346,7 +346,7 @@
     for (const p of pages) for (const b of p.blocks) {
       if (b._?.text) b.text = toRich(b._.text, base);
       if (b._?.after) b.after = toRich(b._.after, base);
-      if (b._?.sol) b.sol = toRich(b._.sol, meta ? { ...base, z: base.z * 0.9 } : base);
+      if (b._?.sol) b.sol = toRich(b._.sol, meta ? { ...base, z: base.z * 7.5 / 9.5 } : base);
       if (b._?.choices) b.choices = Array.from({ length: 5 }, (_, i) => (b._.choices[i] ? toRich([b._.choices[i]], base) : ''));
       delete b._;
       // 단 끝의 간격은 저장할 때 0으로 비우므로 기본 간격으로 되돌린다
