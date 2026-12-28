@@ -281,7 +281,20 @@
     const open = (s) => { const m = (s.match(/⟦(?!=)[^⟦⟧]*⟧/g) || []).pop(); return m && m !== '⟦/⟧' ? m : ''; };
     const before = all.slice(0, a), after = all.slice(z + 1), s1 = open(before), s2 = open(all.slice(0, z));
     const put = src.replace(/[\uE000\uE001]/g, '').replace(/^⟦=[lcrj]⟧/, '');
-    fill(root, before + (s1 && '⟦/⟧') + put + A + s2 + after);
+    fill(root, before + (s1 && '⟦/⟧') + put + s2 + A + after);
+    restore(root);
+    return true;
+  }
+
+  // 줄의 맨 앞(뒤)에 있는 커서에서 앞(뒤)줄과 합친다. 합칠 줄이 없으면 false
+  function joinLine(root, range, forward) {
+    const all = read(root, range), a = all.indexOf(A);
+    if (a < 0) return false;
+    const x = all.slice(0, a), y = all.slice(a + 1);
+    const x2 = forward ? x : x.replace(/\n(?:⟦=[lcrj]⟧)?((?:⟦[^=⟦⟧][^⟦⟧]*⟧)*)$/, '$1');
+    const y2 = forward ? y.replace(/^(⟦\/⟧)?\n(?:⟦=[lcrj]⟧)?/, '$1') : y;
+    if (x2 === x && y2 === y) return false;
+    fill(root, x2 + A + y2);
     restore(root);
     return true;
   }
@@ -317,7 +330,10 @@
     else {
       const p = found[A][0].parentNode.closest('.p');
       if (p && !p.textContent && !p.querySelector('br')) p.append(document.createElement('br'));
-      r.setStart(...found[A]);
+      // 수식 바로 앞의 빈 글자에는 커서가 머물지 못하므로 폭 없는 공백을 둔다
+      const [t, at] = found[A];
+      if (!t.data && !found[Z] && t.nextSibling?.classList?.contains('math')) t.data = ZW;
+      r.setStart(t, at);
       if (found[Z]) r.setEnd(...found[Z]); else r.collapse(true);
     }
     root.focus({ preventScroll: true });
@@ -333,5 +349,5 @@
     return n !== root.querySelectorAll('.math').length;
   }
 
-  window.Rich = { FONTS, firstFamily, fontKey, plain, hide, isEmpty, mathEl, modernize, texToHwp, fill, read, readRange, replaceRange, toText, outside, restore, needsFill };
+  window.Rich = { FONTS, firstFamily, fontKey, plain, hide, isEmpty, mathEl, modernize, texToHwp, fill, read, readRange, replaceRange, joinLine, toText, outside, restore, needsFill };
 })();

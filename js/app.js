@@ -300,6 +300,26 @@
       if (n) focusEnd(n);
     } else if (e.key === 'Escape') ed.blur();
   });
+  // 수식 앞에서 줄을 나누면 브라우저가 빈 줄을 하나 더 넣으므로, 수식이 있는 줄은 직접 나눈다
+  SH.addEventListener('beforeinput', (e) => {
+    const del = /^deleteContent(Backward|Forward)$/.exec(e.inputType);
+    if (!del && !/^insert(Paragraph|LineBreak)$/.test(e.inputType) || quiet) return;
+    const ed = e.target.closest?.('.ed'), r = ed && rangeIn(ed);
+    if (!r || /^choices|^label$|^title$/.test(ed.dataset.f)) return;
+    if (del) { // 줄을 합칠 때도 브라우저는 엉뚱한 글자 모양을 남긴다
+      if (!r.collapsed || !ed.querySelector('.math') || !Rich.joinLine(ed, r, del[1] === 'Forward')) return;
+      e.preventDefault();
+      lastKey = '';
+      commitEd(ed);
+      lastKey = '';
+      return;
+    }
+    const paras = [...ed.children].filter((p) => r.intersectsNode(p));
+    if (!paras.some((p) => p.querySelector('.math'))) return;
+    e.preventDefault();
+    const al = { left: 'l', center: 'c', right: 'r', justify: 'j' }[paras[0].style.textAlign]; // 새 줄도 같은 정렬로
+    putText(ed, r, '\n' + (al ? `⟦=${al}⟧` : ''));
+  });
   SH.addEventListener('paste', (e) => {
     if (!e.target.closest('.ed') || [...e.clipboardData.files].some((x) => x.type.startsWith('image/'))) return;
     e.preventDefault();

@@ -9,7 +9,8 @@
 .page .katex { font-size: 1.08em; line-height: 1.2; }
 .math.sans .katex, .math.sans .mathnormal { font-family: KaTeX_SansSerif, sans-serif; }
 .math.sans .mathnormal { font-style: italic; }
-.page .math-display { display: block; margin: 1.5mm 0; }
+/* 앞뒤의 폭 없는 공백이 빈 줄을 만들지 않게 줄 전체를 차지하는 글자처럼 놓는다 */
+.page .math-display { display: inline-block; width: 100%; margin: 1.5mm 0; vertical-align: middle; }
 .page .katex-display { margin: 0; }
 .page .katex-display > .katex { white-space: normal; } /* 별도 줄 수식도 단보다 길면 줄을 바꾼다 */
 .ed { outline: none; min-width: 0; }
