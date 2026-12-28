@@ -169,6 +169,15 @@
     // 비어 있어도 쓸 자리를 한 줄 남긴다
     lines(src) { const out = this.rich(src); return out.length ? out : [{ runs: '' }]; }
 
+    // 상자 안의 글. ㄱ. (가) 로 시작하는 문단은 내어쓰기
+    boxLines(src) {
+      return this.lines(src).map((p) => {
+        const t = p.runs.replace(/<[^>]+>/g, ''), m = window.Render.HANG.find(([, re]) => re.test(t));
+        const w = m && Math.round(m[2] * this.base.z * 100);
+        return m ? { ...p, fmt: { ...p.fmt, left: w, intent: -w } } : p;
+      });
+    }
+
     /* 표. rows: [[{ paras, w, fill }]] */
     table(rows, o) {
       const ws = rows[0].map((c) => c.w), W = ws.reduce((a, b) => a + b, 0);
@@ -259,12 +268,17 @@
         const w = Math.round(W * b.imgWidth / 100);
         out.push({ runs: this.picture(b.img, w, Math.round(w * im.h / im.w)), fmt: { align: 'CENTER', ls: 100, prev: mm(2) } });
       }
+      const frame = (paras) => out.push({ runs: this.table([[{ w: W, paras }]], { border: box(0.2, '#1a1a1a'), pad: [1.4, 3], h: mm(3) + Math.round(z * this.ls) }), fmt: { ls: 100, prev: mm(2) } });
+      if (b.showCond) {
+        frame(this.boxLines(b.cond));
+        out.push(...this.rich(b.after).map((p, i) => (i ? p : { ...p, fmt: { ...p.fmt, prev: mm(2) } })));
+      }
       if (b.showBox) {
-        const paras = [{ runs: this.text({ ...this.base, z: z * 0.85 }, '<보기>'), fmt: { align: 'CENTER' } }, ...this.lines(b.box)];
-        out.push({ runs: this.table([[{ w: W, paras }]], { border: box(0.25, '#888888'), pad: [1.4, 3], h: mm(3) + Math.round(z * this.ls) }), fmt: { ls: 100, prev: mm(2) } });
+        frame([{ runs: this.text(this.base, '<보 기>'), fmt: { align: 'CENTER' } }, ...this.boxLines(b.box)]);
       }
       if (b.choices) {
-        const n = +(/repeat\((\d)/.exec(el?.querySelector('.pb-choices')?.style.gridTemplateColumns || '')?.[1] || 1);
+        const stops = (el?.querySelector('.pb-choices')?.dataset.tabs || '').split(' ').filter(Boolean).map(Number);
+        const n = stops.length + 1;
         const hang = Math.round(z * 100) + mm(1.2);
         for (let i = 0; i < 5; i += n) {
           let runs = '';
@@ -272,9 +286,15 @@
             if (k > i) runs += this.tab(this.base);
             runs += this.text(this.base, '①②③④⑤'[k] + ' ') + this.rich(b.choices[k]).map((p) => p.runs).join('');
           }
-          const tabs = Array.from({ length: n - 1 }, (_, k) => [Math.round(W * (k + 1) / n), 'LEFT']);
+          const tabs = stops.map((x) => [Math.round(W * x), 'LEFT']);
           out.push({ runs, fmt: { tabs, prev: mm(i ? 1 : 2), ...(n === 1 ? { left: hang, intent: -hang } : {}) } });
         }
+      }
+      if (b.showSol) {
+        const st = { z: z * 0.9 }, list = this.rich(b.sol, st);
+        if (!list.length) list.push({ runs: '' });
+        list[0] = { runs: this.text(ui({ ...st, b: 1, c: accent }), '[해설] ') + list[0].runs, fmt: { ...list[0].fmt, prev: mm(3) } };
+        out.push(...list);
       }
       return out;
     }
@@ -296,7 +316,7 @@
         const gaps = kids.slice(0, -1).reduce((t, e) => t + (parseFloat(e.style.marginBottom) || 0), 0);
         const more = kids.reduce((t, e) => {
           const lines = e.querySelector('.math') ? Math.ceil(e.offsetHeight / (S.fontSize * S.lineHeight / 0.75)) : 0;
-          return t + lines * S.fontSize * 0.3 / 0.75 + (e.querySelector('.pb-box') ? 24 : 0) + 2;
+          return t + lines * S.fontSize * 0.3 / 0.75 + e.querySelectorAll('.pb-box, .pb-cond').length * 24 + 2;
         }, 0);
         const room = c.getBoundingClientRect().bottom - kids[kids.length - 1].getBoundingClientRect().bottom;
         return gaps ? Math.max(0, Math.min(1, 1 - (more - room) / gaps)) : 1;

@@ -111,6 +111,7 @@ button.icon { display: grid; place-items: center; width: 34px; height: 32px; pad
 #sheet .page { transform-origin: 0 0; }
 #sheet .ed { cursor: text; }
 #sheet .ed .math { cursor: pointer; border-radius: 2px; }
+#sheet .ed .math.picked { background: color-mix(in srgb, var(--ui) 24%, transparent); }
 #sheet .ed .math:hover { background: color-mix(in srgb, var(--ui) 12%, transparent); }
 #sheet .blk:hover:not(.on) { outline: 1px dashed #b4bec9; outline-offset: 5px; }
 #sheet .obj { cursor: move; }

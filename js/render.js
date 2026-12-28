@@ -19,6 +19,12 @@
     return window.Rich.fill(e, src);
   }
 
+  /* 상자 안에서 ㄱ. (가) 로 시작하는 줄은 둘째 줄부터 머리표 뒤에 맞춘다 */
+  const HANG = [['hang-g', /^[\s\u200B]*[ㄱ-ㅎ]\./, 1.5], ['hang-k', /^[\s\u200B]*\([가-하]\)/, 2]]; // 너비(em)는 page.css와 같아야 한다
+  function hang(root) {
+    for (const p of root.querySelectorAll('.pb-box .p, .pb-cond .p')) for (const [cls, re] of HANG) p.classList.toggle(cls, re.test(p.textContent));
+  }
+
   // 블록 아래 기본 간격 (mm)
   const baseGap = (b, spec) => (b.type === 'problem' ? spec.minGap : b.type === 'concept' ? 5 : 3);
 
@@ -54,13 +60,19 @@
         img.style.aspectRatio = im.w + ' / ' + im.h;
         e.append(img);
       }
+      if (b.showCond) {
+        const box = h('div', 'pb-cond');
+        box.append(ed('', b.cond, 'cond', '(가) …'));
+        e.append(box, ed('pb-after', b.after, 'after', '상자 아래에 이어질 글 (없으면 비워 두기)'));
+      }
       if (b.showBox) {
         const box = h('div', 'pb-box');
-        box.append(h('span', 'pb-box-title', '보기'), ed('', b.box, 'box', 'ㄱ. …'));
+        box.append(h('span', 'pb-box-title', '<보 기>'), ed('', b.box, 'box', 'ㄱ. …'));
         e.append(box);
       }
       if (b.choices) {
         const ul = h('div', 'pb-choices');
+        if (b.choiceCols) ul.dataset.cols = b.choiceCols;
         b.choices.forEach((c, i) => {
           const li = h('div', 'pb-choice');
           li.append(h('span', 'pb-mark', '①②③④⑤'[i]), ed('', c, 'choices.' + i, ''));
@@ -68,6 +80,12 @@
         });
         e.append(ul);
       }
+      if (b.showSol) {
+        const sol = h('div', 'pb-sol');
+        sol.append(h('span', 'pb-sol-title', '해설'), ed('pb-sol-text', b.sol, 'sol', '해설을 입력하세요.'));
+        e.append(sol);
+      }
+      hang(e);
     }
     return e;
   }
@@ -117,15 +135,21 @@
     return e;
   }
 
-  // 가장 긴 선택지를 기준으로 한 줄에 5 / 3 / 2 / 1개
+  // 한 줄에 5 / 3 / 2 / 1개. 문제에서 정하지 않았으면 가장 긴 선택지를 기준으로 고른다
   function fitChoices(el) {
     const ul = el.querySelector('.pb-choices');
     if (!ul) return;
     ul.style.gridTemplateColumns = 'repeat(5, max-content)';
-    const widest = Math.max(...[...ul.children].map((c) => c.getBoundingClientRect().width)) + 6;
+    const widths = [...ul.children].map((c) => c.getBoundingClientRect().width + 6);
+    const widest = Math.max(...widths);
     const total = el.getBoundingClientRect().width;
-    const n = [5, 3, 2].find((k) => widest * k <= total) || 1;
-    ul.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+    const n = +ul.dataset.cols || [5, 3, 2].find((k) => widest * k <= total) || 1;
+    // 같은 너비로 안 들어가는 배열을 골랐으면 칸마다 가장 긴 선택지에 맞춰 너비를 나눈다
+    const cols = Array.from({ length: n }, (_, c) => (widest * n <= total ? 1 : Math.max(...widths.filter((_, i) => i % n === c))));
+    const sum = cols.reduce((a, b) => a + b, 0);
+    ul.style.gridTemplateColumns = cols.map((w) => `minmax(0, ${(w / sum * n).toFixed(3)}fr)`).join(' ');
+    // 한글 파일의 탭 자리로 쓰는 둘째 칸부터의 시작 위치 (0~1)
+    ul.dataset.tabs = cols.slice(1).map((_, i) => (cols.slice(0, i + 1).reduce((a, b) => a + b, 0) / sum).toFixed(4)).join(' ');
   }
 
   /* items: [{problem, keep, brk, height, gap}] (px) → 단별 인덱스, 문제당 추가 여백, 넘친 위치 */
@@ -241,5 +265,5 @@
     };
   }
 
-  window.Render = { renderPage, paint, layout, baseGap, h };
+  window.Render = { renderPage, hang, HANG, paint, layout, baseGap, h };
 })();

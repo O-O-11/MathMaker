@@ -169,6 +169,7 @@
     [...live.querySelectorAll('.blk, .obj')].forEach((e, i) => {
       if (e === act) {
         e.style.marginBottom = news[i].style.marginBottom;
+        window.Render.hang(e);
         const a = e.querySelector('.pb-choices'), b = news[i].querySelector('.pb-choices');
         if (a && b) a.style.gridTemplateColumns = b.style.gridTemplateColumns;
       } else if (e._html !== news[i]._html) e.replaceWith(news[i]);
@@ -294,10 +295,48 @@
   });
   SH.addEventListener('paste', (e) => {
     if (!e.target.closest('.ed') || [...e.clipboardData.files].some((x) => x.type.startsWith('image/'))) return;
-    e.preventDefault(); // 다른 프로그램의 서식은 버리고 글자만
+    e.preventDefault();
+    const ed = e.target.closest('.ed'), r = rangeIn(ed), src = e.clipboardData.getData(MIME_TEXT);
+    if (src && r) { putText(ed, r, src); return; }
+    if (pasteNode(e)) return;
+    // 다른 프로그램의 서식은 버리고 글자만
     document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\r/g, ''));
   });
   SH.addEventListener('drop', (e) => { if (e.target.closest('.ed')) e.preventDefault(); });
+  function putText(ed, r, src) {
+    if (/^choices|^label$|^title$/.test(ed.dataset.f)) src = src.replace(/\n(⟦=[lcrj]⟧)?/g, ' ');
+    if (!Rich.replaceRange(ed, r, src)) return;
+    lastKey = '';
+    commitEd(ed);
+    lastKey = '';
+  }
+  // 한 번 누른 수식. 커서는 수식 옆에 있지만 복사와 잘라내기는 이 수식에 한다
+  let picked = null;
+  function pick(m) {
+    picked?.classList.remove('picked');
+    picked = m;
+    m?.classList.add('picked');
+  }
+  SH.addEventListener('pointerdown', () => pick(null), true);
+  SH.addEventListener('focusout', () => pick(null));
+  SH.addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey) pick(null); }, true);
+  /* 글에서 복사 / 잘라내기. 고른 글이나 수식이 없으면 블록을 통째로 복사한다 */
+  for (const type of ['copy', 'cut']) SH.addEventListener(type, (e) => {
+    const ed = e.target.closest?.('.ed') || activeEd();
+    let r = ed && rangeIn(ed);
+    if (!r || $('dlg').open || $('eqdlg').open) return;
+    if (r.collapsed && picked?.isConnected && ed.contains(picked)) { r = document.createRange(); r.selectNode(picked); }
+    if (r.collapsed) {
+      if (type === 'copy') { putNode(e); tell('블록을 통째로 복사했습니다. 붙일 쪽에서 Ctrl+V를 누르세요.'); }
+      return;
+    }
+    e.preventDefault();
+    const src = Rich.readRange(ed, r);
+    e.clipboardData.setData(MIME_TEXT, src);
+    e.clipboardData.setData('text/plain', Rich.toText(src));
+    clip = null;
+    if (type === 'cut') { pick(null); putText(ed, r, ''); }
+  });
   function focusEnd(ed) {
     ed.focus({ preventScroll: true });
     const r = document.createRange();
@@ -574,14 +613,23 @@
     } else {
       if (b.type === 'heading') out.push(group(check('핵심 설명', b.showTip, (v) => { node().showTip = v; if (!v) node().tip = ''; })));
       if (b.type === 'problem') {
+        // 끄면 칸이 사라지고, 다시 켜면 적었던 글을 되살린다
+        const fold = (label, show, ...keys) => check(label, b[show], (v) => {
+          const t = node();
+          t[show] = v;
+          for (const k of keys) { if (v) t[k] = t['old-' + k] || ''; else { t['old-' + k] = t[k]; t[k] = ''; } }
+        });
         out.push(group(
           check('객관식 (5지선다)', !!b.choices, (v) => {
             const t = node();
             if (!v) t.oldChoices = t.choices; // 다시 켜면 되살린다
             t.choices = v ? (t.oldChoices || ['', '', '', '', '']) : null;
           }),
-          check('보기 상자', b.showBox, (v) => { node().showBox = v; if (!v) node().box = ''; }),
-          input('표시', b.tag, set('tag'), { tag: 'select', options: [['', '없음'], ['대표문제', '대표문제'], ['중요', '중요'], ['서술형', '서술형']] }),
+          ...(b.choices ? [input('선지 배열', b.choiceCols, set('choiceCols'), { tag: 'select', options: [['', '자동'], ['5', '한 줄에 5개'], ['3', '3개 + 2개'], ['2', '2개 + 2개 + 1개'], ['1', '한 줄에 1개']] })] : []),
+          fold('보기 상자', 'showBox', 'box'),
+          fold('(가)(나) 상자', 'showCond', 'cond', 'after'),
+          fold('해설', 'showSol', 'sol'),
+          check('대표문제', !!b.tag, (v) => { node().tag = v ? '대표문제' : ''; }),
           input('난이도', b.level, set('level'), { tag: 'select', options: [['', '없음'], ['하', '하'], ['중', '중'], ['상', '상']] }),
         ));
         const pick = h('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true;
@@ -665,7 +713,7 @@
   function insertCopy(n) {
     const c = clone(n), p = page();
     c.id = uid();
-    if (c.type === 'object') { c.x = r1(c.x + 5); c.y = r1(c.y + 5); p.objects.push(c); }
+    if (c.type === 'object') { while (p.objects.some((o) => o.x === c.x && o.y === c.y)) { c.x = r1(c.x + 5); c.y = r1(c.y + 5); } p.objects.push(c); } // 다른 쪽에는 같은 자리에
     else {
       const i = p.blocks.findIndex((x) => x.id === sel);
       p.blocks.splice(i < 0 ? p.blocks.length : i + 1, 0, c);
@@ -979,6 +1027,7 @@
   });
   T.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey) {
+      if (e.key.toLowerCase() === 'v' && !clip) return; // 쪽을 복사하지 않았으면 복사해 둔 블록을 붙인다
       const act = { c: copyPage, x: cutPage, v: pastePage, d: duplicatePage }[e.key.toLowerCase()];
       if (act) { e.preventDefault(); act(); focusThumb(); }
       return;
@@ -1039,6 +1088,7 @@
     r.collapse(true);
     m.closest('.ed').focus({ preventScroll: true });
     s.removeAllRanges(); s.addRange(r);
+    if (e.target.closest('.math') === m) pick(m);
   });
   SH.addEventListener('dblclick', (e) => {
     const m = e.target.closest('.ed .math');
@@ -1158,15 +1208,19 @@
   window.addEventListener('resize', () => { if (!zoom) drawSheet(); });
 
   /* 선택한 블록이나 개체를 통째로 복사 / 붙여넣기 */
-  const MIME = 'application/x-mathmaker';
+  const MIME = 'application/x-mathmaker', MIME_TEXT = 'application/x-mathmaker-text';
   const free = (e) => !$('dlg').open && !$('eqdlg').open && !e.target.closest?.('input, textarea, select, .ed, #side, #menu');
   const copyNode = (e) => {
-    if (!free(e) || !node() || !getSelection().isCollapsed) return false;
-    e.preventDefault();
-    const n = node();
-    e.clipboardData.setData(MIME, JSON.stringify({ n, im: n.img ? book.images[n.img] : null }));
+    if (e.defaultPrevented || !free(e) || !node() || !getSelection().isCollapsed) return false;
+    putNode(e);
     return true;
   };
+  function putNode(e) {
+    e.preventDefault();
+    clip = null; // 마지막에 복사한 것만 붙인다
+    const n = node();
+    e.clipboardData.setData(MIME, JSON.stringify({ n, im: n.img ? book.images[n.img] : null }));
+  }
   document.addEventListener('copy', copyNode);
   document.addEventListener('cut', (e) => { if (copyNode(e)) removeNode(); });
   document.addEventListener('paste', (e) => {
@@ -1176,8 +1230,12 @@
       addImage(f, node()?.type === 'problem' ? sel : null);
       return;
     }
-    const raw = free(e) && e.clipboardData.getData(MIME);
-    if (!raw) return;
+    if (e.defaultPrevented || $('dlg').open || $('eqdlg').open || e.target.closest?.('input, textarea, select, .ed, #menu')) return;
+    if (!pasteNode(e) && e.clipboardData.getData(MIME_TEXT)) tell('붙여 넣을 글을 먼저 클릭하세요.');
+  });
+  function pasteNode(e) {
+    const raw = e.clipboardData.getData(MIME);
+    if (!raw) return false;
     e.preventDefault();
     let v;
     try {
@@ -1185,10 +1243,12 @@
       // 파일을 열 때와 같은 검사를 거친다
       const p = normalize({ images: im ? { [n.img]: im } : {}, pages: [n.type === 'object' ? { objects: [n] } : { blocks: [n] }] });
       v = { n: p.pages[0].objects[0] || p.pages[0].blocks[0], images: p.images };
-    } catch (err) { return; }
-    if (!v.n) return;
+    } catch (err) { return true; }
+    if (!v.n) return true;
+    if (activeEd()) activeEd().blur(); // 다시 그릴 때 커서가 원래 글로 돌아가지 않게
     change(() => { Object.assign(book.images, v.images); insertCopy(v.n); });
-  });
+    return true;
+  }
 
   document.addEventListener('keydown', (e) => {
     if ($('dlg').open || $('eqdlg').open || e.isComposing) return;

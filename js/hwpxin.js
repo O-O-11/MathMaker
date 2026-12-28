@@ -247,10 +247,11 @@
       if (rows === 1 && cols === 1) {
         const c = cs[0];
         if (B?.type === 'heading' && !B.tip && c.fill) { B.tip = toRich(c.paras, { z: base.z * 0.88, f: 'serif', c: '#333333' }); B.showTip = true; B = null; return; }
-        if (B?.type === 'problem' && !B.showBox && !c.fill) {
-          const ps = c.paras.slice();
-          if (/^\s*[<〈＜[【]?\s*보\s*기\s*[>〉＞\]】]?\s*$/.test(first)) ps.shift();
-          B.showBox = true; B.box = toRich(ps, base); zone = 'box';
+        // 보기라고 적힌 상자는 보기 상자, 아니면 (가)(나) 조건 상자
+        const named = /^\s*[<〈＜[【]?\s*보\s*기\s*[>〉＞\]】]?\s*$/.test(first);
+        if (B?.type === 'problem' && !c.fill && !(named ? B.showBox : B.showCond)) {
+          if (named) { B.showBox = true; B.box = toRich(c.paras.slice(1), base); zone = 'box'; }
+          else { B.showCond = true; B.cond = toRich(c.paras, base); zone = 'cond'; }
           return;
         }
         if (c.fill || meta) {
@@ -302,12 +303,14 @@
     }
     async function rest(q) {
       if (B?.type === 'problem') {
-        const t = plain(q);
+        const t = plain(q), sol = /^\s*[[【<〈]\s*해\s*설\s*[\]】>〉]\s*/.exec(t);
+        if (sol) { zone = 'sol'; B.showSol = true; q = chop(q, sol[0].length); }
+        if (zone === 'sol') { add(B, 'sol', q); return; }
         if (/^\s*[①②③④⑤]/.test(t) || (B._?.choices && /[①②③④⑤]/.test(t)) || /①[^]*②[^]*③/.test(t)) {
           B._ ||= {}; B._.choices ||= [];
           const r = cutChoices(q, B._.choices);
           if (plain(r).trim()) add(B, 'text', r);
-        } else add(B, 'text', q);
+        } else add(B, zone === 'cond' ? 'after' : 'text', q);
         return;
       }
       if (B?.type === 'group' && meta) { B.text += '\n' + toRich([q], { ...base, b: true }); return; }
@@ -338,6 +341,8 @@
     // 모아 둔 문단을 글로
     for (const p of pages) for (const b of p.blocks) {
       if (b._?.text) b.text = toRich(b._.text, base);
+      if (b._?.after) b.after = toRich(b._.after, base);
+      if (b._?.sol) b.sol = toRich(b._.sol, meta ? { ...base, z: base.z * 0.9 } : base);
       if (b._?.choices) b.choices = Array.from({ length: 5 }, (_, i) => (b._.choices[i] ? toRich([b._.choices[i]], base) : ''));
       delete b._;
       // 단 끝의 간격은 저장할 때 0으로 비우므로 기본 간격으로 되돌린다

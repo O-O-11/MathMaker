@@ -41,8 +41,9 @@
   };
 
   const newProblem = (o) => Object.assign({
-    id: uid(), type: 'problem', text: '', box: '', choices: null,
-    tag: '', level: '', img: '', imgWidth: 60, showBox: false, space: 0, brk: false,
+    id: uid(), type: 'problem', text: '', box: '', choices: null, choiceCols: '', // choiceCols: 한 줄에 놓을 선지 수. 비우면 자동
+    tag: '', level: '', img: '', imgWidth: 60, showBox: false, showCond: false, cond: '', after: '', showSol: false, sol: '', // cond: (가)(나) 조건 상자, after: 그 아래 이어지는 글, sol: 해설
+    space: 0, brk: false,
   }, o);
   const newHeading = (o) => Object.assign({ id: uid(), type: 'heading', label: '유형 01', title: '', tip: '', showTip: true, space: 0, brk: false }, o);
   const newGroup = (o) => Object.assign({ id: uid(), type: 'group', text: '', space: 0, brk: false }, o);
@@ -85,7 +86,7 @@
         newProblem({ tag: '대표문제', level: '하', text: '두 다항식 $A=2x^2-xy+3y^2$, $B=x^2+4xy-y^2$에 대하여 $A-2B$를 계산하시오.' }),
         newProblem({ level: '중', text: '두 다항식 $A$, $B$에 대하여 $A+B=3x^2+x-2$, $A-B=x^2-5x+4$일 때, 다항식 $A$의 상수항은?', choices: ['$-2$', '$-1$', '$0$', '$1$', '$2$'] }),
         newProblem({ level: '중', text: '세 다항식 $A=x^2+2x$, $B=x-3$, $C=2x^2-1$에 대하여 $A-(B-2C)$를 간단히 하시오.' }),
-        newProblem({ level: '중', tag: '서술형', text: '어떤 다항식에서 $x^2-3x+5$를 빼야 할 것을 잘못하여 더했더니 $4x^2+x+2$가 되었다. 바르게 계산한 결과를 구하시오.' }),
+        newProblem({ level: '중', text: '어떤 다항식에서 $x^2-3x+5$를 빼야 할 것을 잘못하여 더했더니 $4x^2+x+2$가 되었다. 바르게 계산한 결과를 구하시오.' }),
         newHeading({ label: '유형 02', title: '곱셈 공식의 변형', tip: '$a^2+b^2=(a+b)^2-2ab$를 이용한다.' }),
         newProblem({ tag: '대표문제', level: '중', text: '$a+b=5$, $ab=3$일 때, $\\frac{b}{a}+\\frac{a}{b}$의 값은?', choices: ['$\\frac{16}{3}$', '$\\frac{17}{3}$', '$6$', '$\\frac{19}{3}$', '$\\frac{20}{3}$'] }),
         newProblem({ level: '중', text: '$x-\\frac{1}{x}=4$일 때, $x^2+\\frac{1}{x^2}$의 값을 구하시오.' }),
@@ -136,13 +137,17 @@
         }).filter((o) => o.kind !== 'image' || o.img),
         blocks: (Array.isArray(p.blocks) ? p.blocks : []).filter((b) => b && Object.hasOwn(MAKERS, b.type)).map((b) => {
           const base = MAKERS[b.type]();
-          for (const k of Object.keys(base)) if (typeof base[k] === 'string' && k !== 'id' && k !== 'type') base[k] = /^(text|box|title|tip|label)$/.test(k) ? rich(b[k]) : str(b[k]);
+          for (const k of Object.keys(base)) if (typeof base[k] === 'string' && k !== 'id' && k !== 'type') base[k] = /^(text|box|cond|after|sol|title|tip|label)$/.test(k) ? rich(b[k]) : str(b[k]);
           base.space = num(b.space, 0, -20, 280);
           base.brk = b.brk === true;
           if (b.type === 'heading') base.showTip = b.showTip === true || !!base.tip.trim();
           if (b.type === 'problem') {
             base.showBox = b.showBox === true || !!base.box.trim();
+            base.showCond = b.showCond === true || !!(base.cond + base.after).trim();
+            base.showSol = b.showSol === true || !!base.sol.trim();
             base.choices = Array.isArray(b.choices) ? Array.from({ length: 5 }, (_, i) => rich(b.choices[i])) : null;
+            if (base.tag !== '대표문제') base.tag = ''; // 예전의 중요, 서술형 표시는 없앴다
+            if (!/^[1235]$/.test(base.choiceCols)) base.choiceCols = '';
             base.imgWidth = num(b.imgWidth, 60, 10, 100);
             if (!Object.hasOwn(images, base.img)) base.img = '';
           }

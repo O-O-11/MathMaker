@@ -222,6 +222,35 @@
     return lines.map((l) => (l.align ? `⟦=${l.align}⟧` : '') + l.runs.map((r) => (r.key ? `⟦${r.key}⟧${r.t}⟦/⟧` : r.t)).join('')).join('\n');
   }
 
+  // 선택한 부분만 저장용 문자열로
+  function readRange(root, range) {
+    let box = document.createElement('div');
+    box.append(range.cloneContents());
+    let n = range.commonAncestorContainer;
+    if (n.nodeType !== 1) n = n.parentNode;
+    for (; n !== root && !/^(DIV|P)$/.test(n.tagName); n = n.parentNode) { // 바깥에서 물려받던 글자 모양
+      const w = n.cloneNode(false), d = document.createElement('div');
+      w.append(...box.childNodes); d.append(w); box = d;
+    }
+    return read(box);
+  }
+  // 다른 프로그램에 붙일 글. 수식은 $…$ 로 남겨 다시 붙이면 수식이 된다
+  const toText = (src) => plain(src.replace(/⟪([id])[^:⟪⟫]*:([^⟪⟫]*)⟫/g, (t, k, s) => (k === 'd' ? `$$${s}$$` : `$${s}$`)));
+
+  /* 선택한 부분을 src로 바꿔 넣고 커서를 그 뒤에 둔다 */
+  function replaceRange(root, range, src) {
+    const all = read(root, range), a = all.indexOf(A);
+    const z = all.includes(Z) ? all.indexOf(Z) : a;
+    if (a < 0) return false;
+    // 그 자리에서 열려 있는 글자 모양
+    const open = (s) => { const m = (s.match(/⟦(?!=)[^⟦⟧]*⟧/g) || []).pop(); return m && m !== '⟦/⟧' ? m : ''; };
+    const before = all.slice(0, a), after = all.slice(z + 1), s1 = open(before), s2 = open(all.slice(0, z));
+    const put = src.replace(/[\uE000\uE001]/g, '').replace(/^⟦=[lcrj]⟧/, '');
+    fill(root, before + (s1 && '⟦/⟧') + put + A + s2 + after);
+    restore(root);
+    return true;
+  }
+
   // 범위의 끝이 수식 내부에 걸리면 수식 바깥으로 옮긴다
   function outside(range) {
     const r = range.cloneRange();
@@ -269,5 +298,5 @@
     return n !== root.querySelectorAll('.math').length;
   }
 
-  window.Rich = { FONTS, firstFamily, fontKey, plain, hide, isEmpty, mathEl, modernize, texToHwp, fill, read, outside, restore, needsFill };
+  window.Rich = { FONTS, firstFamily, fontKey, plain, hide, isEmpty, mathEl, modernize, texToHwp, fill, read, readRange, replaceRange, toText, outside, restore, needsFill };
 })();
