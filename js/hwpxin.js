@@ -255,6 +255,10 @@
           return;
         }
         if (c.fill || meta) {
+          if (meta && page.stage === 'concept' && c.paras[0]) { // 0단계의 개념 번호는 저절로 붙으므로 뗀다
+            const nth = /^\d\d  /.exec(plain(c.paras[0]));
+            if (nth) c.paras[0] = chop(c.paras[0], nth[0].length);
+          }
           const [t, ...rest] = c.paras, titled = t && t.items.some((i) => i.st?.b) && rest.length;
           open({ type: 'concept', title: titled ? toRich([t], { z: base.z * 1.1, b: true, f: 'gothic', c: t.items.find((i) => i.st)?.st.c }) : '', text: toRich(titled ? rest : c.paras, base) });
           B = null;

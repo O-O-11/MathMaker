@@ -86,6 +86,30 @@
 .cc-title { font-weight: 700; font-size: 1.1em; margin-bottom: 1mm; }
 .cc-title { color: var(--accent); }
 
+/* 0단계: 색을 채운 머리띠와 번호가 붙는 개념 카드 */
+.page[data-stage=concept] { counter-reset: concept; }
+.page[data-stage=concept] .pg-head {
+  left: 0; right: 0; top: 0; height: min(20mm, var(--top) - 4mm); padding: 0 var(--right) 0 var(--left);
+  justify-content: flex-start; gap: 4mm; border: 0; color: #fff;
+  background: linear-gradient(100deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
+}
+.page.odd[data-stage=concept] .pg-head { background: linear-gradient(-100deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000)); }
+.page[data-stage=concept] .pg-stage { color: var(--accent); background: #fff; border-radius: 5mm; padding: .8mm 3.6mm; }
+.page[data-stage=concept] .pg-stage b { font-size: 14pt; }
+.page[data-stage=concept] .pg-chapter { color: #fff; font-size: 14pt; font-weight: 700; }
+.page[data-stage=concept] .blk-concept {
+  counter-increment: concept; display: grid; grid-template-columns: 9.5mm minmax(0, 1fr); padding: 0; overflow: hidden;
+  border: .25mm solid color-mix(in srgb, var(--accent) 45%, #fff); border-radius: 1.8mm; background: #fff;
+}
+.page[data-stage=concept] .blk-concept::before {
+  content: counter(concept, decimal-leading-zero); display: grid; place-items: center;
+  font: 700 1.15em/1 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: #fff; background: var(--accent);
+}
+.page[data-stage=concept] .cc-title {
+  margin: 0; padding: 1.5mm 3mm; font-size: 1.15em; line-height: 1.4; background: color-mix(in srgb, var(--accent) 12%, #fff);
+}
+.page[data-stage=concept] .cc-text { grid-column: 1 / -1; padding: 2.8mm 3.5mm 3.2mm; }
+
 .pg-objs { position: absolute; inset: 0; pointer-events: none; }
 .obj { position: absolute; pointer-events: auto; }
 .obj-text { padding: 1.5mm 2mm; }

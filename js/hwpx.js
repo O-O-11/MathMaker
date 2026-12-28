@@ -253,7 +253,11 @@
         return out;
       }
       if (b.type === 'concept') {
-        const paras = [...this.rich(b.title, ui({ z: z * 1.1, b: 1, c: accent }), { next: mm(1) }), ...this.lines(b.text)];
+        const st = ui({ z: z * 1.1, b: 1, c: accent }), title = this.rich(b.title, st, { next: mm(1) });
+        const nth = this.labels.get(b.id); // 0단계의 개념 번호
+        if (nth && title.length) title[0].runs = this.text(st, nth + '  ') + title[0].runs;
+        const paras = [...title, ...this.lines(b.text)];
+        if (nth) return [{ runs: this.table([[{ w: W, paras }]], { border: box(0.25, mix(accent, 0.45), mix(accent, 0.05)), pad: [3, 3.5], h: mm(6) + Math.round(z * this.ls) }), fmt: { ls: 100 } }];
         return [{ runs: this.table([[{ w: W, paras }]], { border: { left: [1, accent], fill: mix(accent, 0.07) }, pad: [3, 3.5], h: mm(6) + Math.round(z * this.ls) }), fmt: { ls: 100 } }];
       }
       if (b.type === 'text') return this.rich(b.text).map((p) => ({ ...p, style: 1 })); // 다시 불러올 때 앞 문제와 구분하는 표시
@@ -326,8 +330,10 @@
       const four = (n) => String(n).padStart(4, '0');
       let no = r.nextNo - page.blocks.filter((b) => b.type === 'problem').length;
       this.labels = new Map();
+      let nth = 0;
       page.blocks.forEach((b, k) => {
-        if (b.type === 'problem') this.labels.set(b.id, four(no++));
+        if (b.type === 'concept' && page.stage === 'concept') this.labels.set(b.id, String(++nth).padStart(2, '0'));
+        else if (b.type === 'problem') this.labels.set(b.id, four(no++));
         else if (b.type === 'group') {
           let n = 0;
           while (page.blocks[k + 1 + n]?.type === 'problem') n++;
@@ -356,13 +362,14 @@
 
       const stage = r.el.querySelector('.pg-stage'), num = stage?.querySelector('b')?.textContent;
       const ui = (o) => ({ ...this.base, f: 'gothic', ...o });
-      const badge = num ? this.text(ui({ z: 17, b: 1, c: accent }), num) + this.text(ui({ z: 5 }), ' ') + this.text(ui({ z: 10, b: 1, c: accent }), '단계') : '';
-      const chap = this.text(ui({ z: 9, c: '#555555' }), page.chapter);
+      const zero = page.stage === 'concept'; // 0단계는 머리말에 색을 채운다
+      const badge = num ? this.text(ui({ z: 17, b: 1, c: zero ? '#ffffff' : accent }), num) + this.text(ui({ z: 5 }), ' ') + this.text(ui({ z: 10, b: 1, c: zero ? '#ffffff' : accent }), '단계') : '';
+      const chap = this.text(ui(zero ? { z: 13, b: 1, c: '#ffffff' } : { z: 9, c: '#555555' }), page.chapter);
       const sides = (outer, inner) => (odd ? inner + this.tab(ui({ z: 9 })) + outer : outer + this.tab(ui({ z: 9 })) + inner);
       const line = { ls: 100, tabs: [[full, 'RIGHT']] };
       const pad = Math.round((mm(10) - (badge ? 1700 : 900)) / 2); // 9mm에서 시작하는 10mm 띠의 가운데에 글, 아래에 선
       const blank = page.stage === 'blank';
-      const headP = [{ runs: blank ? sides(chap, '') : sides(badge, chap), fmt: { ...line, border: { bottom: [0.5, accent] }, pad } }];
+      const headP = [{ runs: blank ? sides(chap, '') : sides(badge, chap), fmt: { ...line, border: zero ? { fill: accent } : { bottom: [0.5, accent] }, pad } }];
       const pageNo = this.run(ui({ z: 10, b: 1, c: '#222222' }), '<hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar="" supscript="0"/></hp:autoNum></hp:ctrl>');
       const name = this.text(ui({ z: 7.5, c: '#777777' }), page.chapter), sp = this.text(ui({ z: 7.5 }), '   ');
       const footP = [{ runs: odd ? name + sp + pageNo : pageNo + sp + name, fmt: { ls: 100, align: odd ? 'RIGHT' : 'LEFT' } }];
